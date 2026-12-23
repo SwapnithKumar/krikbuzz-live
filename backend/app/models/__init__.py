@@ -1,0 +1,41 @@
+"""Export all SQLAlchemy ORM entities so metadata and Alembic always stay complete."""
+
+from app.models.entities import (
+    AdvancedPrediction,
+    AICommentary,
+    Ball,
+    ChatMessage,
+    Competition,
+    Innings,
+    InningsSummary,
+    Match,
+    MatchInterruption,
+    OutboxEvent,
+    Player,
+    Prediction,
+    ProviderSyncState,
+    Team,
+    TournamentStanding,
+    User,
+    UserPreference,
+)
+
+__all__ = [
+    "AdvancedPrediction",
+    "AICommentary",
+    "Ball",
+    "ChatMessage",
+    "Competition",
+    "Innings",
+    "InningsSummary",
+    "Match",
+    "MatchInterruption",
+    "OutboxEvent",
+    "Player",
+    "Prediction",
+    "ProviderSyncState",
+    "Team",
+    "TournamentStanding",
+    "User",
+    "UserPreference",
+]
