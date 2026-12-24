@@ -1,3 +1,4 @@
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -70,7 +71,7 @@ async def get_match_balls(
     since: int = Query(default=0, ge=0),
     limit: int = Query(default=500, ge=1, le=2000),
 ) -> BallsListResponse:
-    match = db.get(Match, match_id)
+    match = await asyncio.to_thread(db.get, Match, match_id)
     if match is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found")
     # Cricbuzz hot-window pattern: try Valkey/Redis Stream RAM cache first
@@ -79,7 +80,7 @@ async def get_match_balls(
     )
     if hot is not None:
         return BallsListResponse(balls=hot[:limit], last_seq=match.last_seq)  # type: ignore[arg-type]
-    balls = get_balls_since(db, match_id, since=since, limit=limit)
+    balls = await asyncio.to_thread(get_balls_since, db, match_id, since, limit)
     return BallsListResponse(balls=balls, last_seq=match.last_seq)  # type: ignore[arg-type]
 
 

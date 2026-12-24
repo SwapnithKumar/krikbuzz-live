@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.db.session import session_scope
 from app.models import Match
 from app.realtime.infra import RealtimeInfra
+from app.services.formats import get_format_config
 from app.services.match_engine import (
     CommitBallResult,
     commit_delivery,
@@ -134,10 +135,18 @@ def simulate_step(
             raise ValueError(f"Match '{match_id}' not found")
         innings = get_active_innings(db, match)
         striker, non_striker, bowler = derive_crease_state(db, match, innings)
-        over_idx = innings.legal_balls // 6
-        if over_idx < 6:
+        cfg = get_format_config(match.format, match.format_config, match.overs_per_innings)
+        over_idx = innings.legal_balls // cfg.balls_per_over
+        total_overs = (
+            cfg.effective_max_legal_balls // cfg.balls_per_over
+            if cfg.effective_max_legal_balls is not None
+            else (match.overs_per_innings or 20)
+        )
+        pp_end = max(1, min(6, total_overs // 3))
+        death_start = max(pp_end, total_overs - 5) if not cfg.is_multi_day else total_overs + 1
+        if over_idx < pp_end:
             phase = "powerplay"
-        elif over_idx >= 15:
+        elif over_idx >= death_start:
             phase = "death"
         else:
             phase = "middle"
@@ -175,7 +184,11 @@ class MatchSimulator:
         self.infra = infra
         self.outbox = outbox
         self.ai_worker = ai_worker
-        self.interval = interval_seconds or settings.simulator_ball_interval_seconds
+        self.interval = (
+            interval_seconds
+            if interval_seconds is not None
+            else settings.simulator_ball_interval_seconds
+        )
         self._task: asyncio.Task[None] | None = None
         self._lock_key = f"lock:simulator:{match_id}"
 

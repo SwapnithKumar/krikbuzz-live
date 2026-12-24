@@ -7,7 +7,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
@@ -50,14 +51,22 @@ def get_tournament(competition_id: str, db: Annotated[Session, Depends(get_db)])
 @router.get("/teams")
 def list_teams(db: Annotated[Session, Depends(get_db)]) -> dict:
     teams = db.scalars(select(Team).order_by(Team.category.asc(), Team.name.asc())).all()
+    squad_counts = dict(
+        db.execute(select(Player.team, func.count(Player.id)).group_by(Player.team)).all()
+    )
+    standings_agg = {
+        row[0]: (int(row[1] or 0), int(row[2] or 0))
+        for row in db.execute(
+            select(
+                TournamentStanding.team_name,
+                func.coalesce(func.sum(TournamentStanding.played), 0),
+                func.coalesce(func.sum(TournamentStanding.won), 0),
+            ).group_by(TournamentStanding.team_name)
+        ).all()
+    }
     out = []
     for tm in teams:
-        squad_count = len(db.scalars(select(Player.id).where(Player.team == tm.name)).all())
-        standings = db.scalars(
-            select(TournamentStanding).where(TournamentStanding.team_name == tm.name)
-        ).all()
-        won = sum(s.won for s in standings)
-        played = sum(s.played for s in standings)
+        played, won = standings_agg.get(tm.name, (0, 0))
         out.append(
             {
                 "id": tm.id,
@@ -68,7 +77,7 @@ def list_teams(db: Annotated[Session, Depends(get_db)]) -> dict:
                 "category": tm.category,
                 "region": tm.region,
                 "data_source": tm.data_source,
-                "squad_size": squad_count,
+                "squad_size": int(squad_counts.get(tm.name, 0)),
                 "matches_played": played,
                 "matches_won": won,
             }
@@ -398,5 +407,21 @@ def update_my_preferences(
         pref.notify_toss = payload.notify_toss
         pref.notify_match_start = payload.notify_match_start
         pref.updated_at = now
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        pref = db.scalar(select(UserPreference).where(UserPreference.user_id == current_user.id))
+        if pref is None:
+            raise
+        pref.favorite_teams = payload.favorite_teams
+        pref.favorite_players = payload.favorite_players
+        pref.followed_matches = payload.followed_matches
+        pref.match_reminders = payload.match_reminders
+        pref.notify_wickets = payload.notify_wickets
+        pref.notify_milestones = payload.notify_milestones
+        pref.notify_toss = payload.notify_toss
+        pref.notify_match_start = payload.notify_match_start
+        pref.updated_at = now
+        db.commit()
     return _serialize_prefs(pref)

@@ -26,7 +26,16 @@ export function FanChat({ matchId, messages, token, currentUserId, onRequireAuth
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
-  // Drop optimistic messages once the real WebSocket message arrives
+  // Prune optimistic messages once the real WebSocket message arrives
+  useEffect(() => {
+    setPending((prev) => {
+      const next = prev.filter(
+        (p) => !p.confirmedId || !messages.some((m) => m.id === p.confirmedId),
+      );
+      return next.length === prev.length ? prev : next;
+    });
+  }, [messages]);
+
   const visiblePending = pending.filter(
     (p) => !p.confirmedId || !messages.some((m) => m.id === p.confirmedId),
   );

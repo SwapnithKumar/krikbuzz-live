@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Info, Search, Star, Users } from "lucide-react";
 import { api } from "../../services/api";
@@ -21,6 +21,10 @@ export function PlayersDirectory({
   const [selectedId, setSelectedId] = useState<string | null>(initialPlayerId);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("all");
+
+  useEffect(() => {
+    setSelectedId(initialPlayerId);
+  }, [initialPlayerId]);
 
   const listQuery = useQuery({
     queryKey: ["players-all"],

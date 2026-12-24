@@ -132,6 +132,17 @@ def submit_market_prediction(
             status_code=status.HTTP_409_CONFLICT,
             detail="Predictions are locked for completed matches.",
         )
+    if payload.innings < match.current_innings:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Innings {payload.innings} is already completed.",
+        )
+    selection = payload.selection.strip()
+    if not selection:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Selection cannot be empty.",
+        )
     if payload.market_type in {"next_wicket", "next_boundary", "next_six"} and match.status != "live":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -143,7 +154,7 @@ def submit_market_prediction(
         cycle=match.current_cycle,
         innings=payload.innings,
         market_type=payload.market_type,
-        selection=payload.selection.strip(),
+        selection=selection,
         status="pending",
         locked_at_seq=match.last_seq,
     )

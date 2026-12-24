@@ -47,6 +47,18 @@ end
 return 0
 """
 
+_ACQUIRE_OR_RENEW_LOCK_LUA = """
+local holder = redis.call('GET', KEYS[1])
+if not holder then
+    redis.call('SET', KEYS[1], ARGV[1], 'EX', tonumber(ARGV[2]))
+    return 1
+elseif holder == ARGV[1] then
+    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+    return 1
+end
+return 0
+"""
+
 
 class RealtimeInfra:
     """Manages Valkey/Redis Pub/Sub, Stream hot-window replay, snapshot cache, rate limits, and leases."""
@@ -56,6 +68,7 @@ class RealtimeInfra:
     def __init__(self, redis_url: str) -> None:
         self.redis_url = redis_url
         self._redis: aioredis.Redis | None = None
+        self._pubsub_redis: aioredis.Redis | None = None
         self._pubsub_task: asyncio.Task[None] | None = None
         self._using_redis = False
         self._callbacks: list[EventCallback] = []
@@ -88,7 +101,17 @@ class RealtimeInfra:
                     socket_timeout=2.0,
                 )
                 await client.ping()
+                # Dedicated client for Pub/Sub with socket_timeout=None so idle
+                # periods longer than 2s don't trigger TimeoutError and drop messages.
+                pubsub_client = aioredis.from_url(
+                    self.redis_url,
+                    decode_responses=True,
+                    socket_connect_timeout=1.5,
+                    socket_timeout=None,
+                    health_check_interval=30,
+                )
                 self._redis = client
+                self._pubsub_redis = pubsub_client
                 self._using_redis = True
                 self._pubsub_task = asyncio.create_task(
                     self._listen_pubsub(), name="redis-pubsub-listener"
@@ -104,6 +127,7 @@ class RealtimeInfra:
                     extra={"fields": {"error": str(exc)}},
                 )
                 self._redis = None
+                self._pubsub_redis = None
                 self._using_redis = False
 
     async def stop(self) -> None:
@@ -114,6 +138,12 @@ class RealtimeInfra:
             except asyncio.CancelledError:
                 pass
             self._pubsub_task = None
+        if self._pubsub_redis is not None:
+            try:
+                await self._pubsub_redis.aclose()
+            except Exception:
+                pass
+            self._pubsub_redis = None
         if self._redis is not None:
             try:
                 await self._redis.aclose()
@@ -124,9 +154,10 @@ class RealtimeInfra:
         self._started = False
 
     async def _listen_pubsub(self) -> None:
-        assert self._redis is not None
+        pubsub_client = self._pubsub_redis or self._redis
+        assert pubsub_client is not None
         while True:
-            pubsub = self._redis.pubsub()
+            pubsub = pubsub_client.pubsub()
             try:
                 await pubsub.psubscribe("match:*:events")
                 async for message in pubsub.listen():
@@ -230,7 +261,10 @@ class RealtimeInfra:
                         if oldest_seq <= since + 1 and (
                             expected_last_seq is None or newest_seq >= expected_last_seq
                         ):
-                            return [b for b in parsed if int(b.get("seq", 0)) > since]
+                            filtered = [b for b in parsed if int(b.get("seq", 0)) > since]
+                            seqs = [int(b.get("seq", 0)) for b in filtered]
+                            if seqs == list(range(since + 1, newest_seq + 1)):
+                                return filtered
                         return None
             except Exception as exc:
                 logger.warning(
@@ -246,7 +280,10 @@ class RealtimeInfra:
         if oldest_seq <= since + 1 and (
             expected_last_seq is None or newest_seq >= expected_last_seq
         ):
-            return [b for b in ring if int(b.get("seq", 0)) > since]
+            filtered = [b for b in ring if int(b.get("seq", 0)) > since]
+            seqs = [int(b.get("seq", 0)) for b in filtered]
+            if seqs == list(range(since + 1, newest_seq + 1)):
+                return filtered
         return None
 
     async def cache_match_snapshot(
@@ -307,22 +344,27 @@ class RealtimeInfra:
                 retry_sec = max(1, int((bucket[0] + window_seconds - now) + 0.999))
                 return False, retry_sec
             bucket.append(now)
+            # Periodically prune stale empty rate-limit keys in fallback mode
+            if len(self._local_windows) > 1000:
+                stale = [k for k, v in self._local_windows.items() if not v or v[-1] <= cutoff]
+                for k in stale:
+                    self._local_windows.pop(k, None)
             return True, 0
 
     async def try_acquire_lease(self, lock_key: str, ttl_seconds: int = 10) -> bool:
         """Distributed leader lease for simulator coordination."""
         if self._using_redis and self._redis is not None:
             try:
-                ok = await self._redis.set(lock_key, self._instance_id, nx=True, ex=ttl_seconds)
-                if ok:
-                    return True
-                holder = await self._redis.get(lock_key)
-                if holder == self._instance_id:
-                    await self._redis.expire(lock_key, ttl_seconds)
-                    return True
+                res = await self._redis.eval(
+                    _ACQUIRE_OR_RENEW_LOCK_LUA, 1, lock_key, self._instance_id, ttl_seconds
+                )
+                return int(res) == 1
+            except Exception as exc:
+                logger.warning(
+                    "Redis lease acquisition failed",
+                    extra={"fields": {"error": str(exc), "lock_key": lock_key}},
+                )
                 return False
-            except Exception:
-                return True
         return True
 
     async def release_lease(self, lock_key: str) -> None:

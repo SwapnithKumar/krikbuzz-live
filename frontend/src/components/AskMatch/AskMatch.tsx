@@ -33,6 +33,7 @@ interface SpeechRecognitionLike {
   interimResults: boolean;
   maxAlternatives: number;
   start: () => void;
+  abort?: () => void;
   stop: () => void;
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: (() => void) | null;
@@ -108,6 +109,15 @@ export function AskMatch({ matchId, token, onRequireAuth }: AskMatchProps) {
     }
   };
 
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.abort?.();
+      recognitionRef.current = null;
+    };
+  }, []);
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     void submitQuestion(question);
@@ -116,7 +126,9 @@ export function AskMatch({ matchId, token, onRequireAuth }: AskMatchProps) {
   const handleVoiceInput = () => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) return;
+    recognitionRef.current?.abort?.();
     const recognition = new Ctor();
+    recognitionRef.current = recognition;
     recognition.lang = getSpeechLocale(language);
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;

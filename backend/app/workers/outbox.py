@@ -21,6 +21,7 @@ class OutboxPublisher:
         self.poll_interval = poll_interval
         self._task: asyncio.Task[None] | None = None
         self._wake = asyncio.Event()
+        self._flush_lock = asyncio.Lock()
 
     def trigger(self) -> None:
         self._wake.set()
@@ -38,24 +39,55 @@ class OutboxPublisher:
                 pass
             self._task = None
 
-    async def flush_pending(self, batch_size: int = 100) -> int:
-        published_count = 0
+    _MAX_RETRIES = 20
+
+    def _fetch_pending_sync(self, batch_size: int) -> list[tuple[str, str, dict]]:
         with session_scope() as db:
-            events = db.scalars(
+            stmt = (
                 select(OutboxEvent)
-                .where(OutboxEvent.published_at.is_(None))
+                .where(
+                    OutboxEvent.published_at.is_(None),
+                    OutboxEvent.retry_count < self._MAX_RETRIES,
+                )
                 .order_by(OutboxEvent.created_at.asc())
                 .limit(batch_size)
-            ).all()
+            )
+            if db.bind is not None and db.bind.dialect.name == "postgresql":
+                stmt = stmt.with_for_update(skip_locked=True)
+            events = db.scalars(stmt).all()
+            return [(e.id, e.aggregate_id, dict(e.payload)) for e in events]
 
-            for event in events:
-                ok = await self.infra.publish(event.aggregate_id, event.payload)
+    def _mark_results_sync(self, succeeded_ids: list[str], failed_ids: list[str]) -> None:
+        if not succeeded_ids and not failed_ids:
+            return
+        now = datetime.now(UTC)
+        with session_scope() as db:
+            if succeeded_ids:
+                for ev in db.scalars(
+                    select(OutboxEvent).where(OutboxEvent.id.in_(succeeded_ids))
+                ).all():
+                    ev.published_at = now
+            if failed_ids:
+                for ev in db.scalars(
+                    select(OutboxEvent).where(OutboxEvent.id.in_(failed_ids))
+                ).all():
+                    ev.retry_count += 1
+
+    async def flush_pending(self, batch_size: int = 100) -> int:
+        async with self._flush_lock:
+            rows = await asyncio.to_thread(self._fetch_pending_sync, batch_size)
+            if not rows:
+                return 0
+            succeeded_ids: list[str] = []
+            failed_ids: list[str] = []
+            for ev_id, aggregate_id, payload in rows:
+                ok = await self.infra.publish(aggregate_id, payload)
                 if ok:
-                    event.published_at = datetime.now(UTC)
-                    published_count += 1
+                    succeeded_ids.append(ev_id)
                 else:
-                    event.retry_count += 1
-        return published_count
+                    failed_ids.append(ev_id)
+            await asyncio.to_thread(self._mark_results_sync, succeeded_ids, failed_ids)
+            return len(succeeded_ids)
 
     async def _run(self) -> None:
         while True:

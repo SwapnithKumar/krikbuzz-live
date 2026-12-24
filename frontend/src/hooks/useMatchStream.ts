@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getWebSocketUrl } from "../services/api";
+import { api, getWebSocketUrl } from "../services/api";
 import type {
   BallEvent,
   ChatMessage,
@@ -25,11 +25,13 @@ export function useMatchStream(options: UseMatchStreamOptions) {
   const { matchId } = options;
   const [status, setStatus] = useState<WsConnectionState>("connecting");
   const lastSeqRef = useRef<number | null>(null);
+  const seenSeqsRef = useRef<Set<number>>(new Set());
   const callbacksRef = useRef(options);
   callbacksRef.current = options;
 
   useEffect(() => {
     lastSeqRef.current = null;
+    seenSeqsRef.current = new Set();
     if (!matchId) {
       setStatus("offline");
       return;
@@ -41,6 +43,10 @@ export function useMatchStream(options: UseMatchStreamOptions) {
     let retryAttempt = 0;
 
     const connect = () => {
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
       if (!active) return;
       const isReconnect = lastSeqRef.current !== null;
       setStatus(isReconnect ? "reconnecting" : "connecting");
@@ -52,7 +58,11 @@ export function useMatchStream(options: UseMatchStreamOptions) {
       socket = new WebSocket(url);
 
       socket.onopen = () => {
-        if (!active) return;
+        if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (!active) return;
         retryAttempt = 0;
         setStatus("live");
         pingTimer = window.setInterval(() => {
@@ -63,7 +73,11 @@ export function useMatchStream(options: UseMatchStreamOptions) {
       };
 
       socket.onmessage = (event) => {
-        if (!active) return;
+        if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (!active) return;
         let data: Record<string, unknown>;
         try {
           data = JSON.parse(event.data);
@@ -73,18 +87,43 @@ export function useMatchStream(options: UseMatchStreamOptions) {
         const type = String(data.type ?? "");
         if (type === "snapshot") {
           const snapSeq = Number(data.last_seq ?? 0);
+          const recentBalls = (data.recent_balls as BallEvent[]) ?? [];
           lastSeqRef.current = Math.max(lastSeqRef.current ?? 0, snapSeq);
-          callbacksRef.current.onSnapshot?.(
-            data.match as MatchInfo,
-            (data.recent_balls as BallEvent[]) ?? [],
-          );
+          for (const b of recentBalls) {
+            seenSeqsRef.current.add(b.seq);
+          }
+          callbacksRef.current.onSnapshot?.(data.match as MatchInfo, recentBalls);
         } else if (type === "ball") {
           const ball = data as unknown as BallEvent;
-          // Client-side deduplication against duplicate or outdated sequence numbers
-          if (lastSeqRef.current !== null && ball.seq <= lastSeqRef.current) {
+          if (seenSeqsRef.current.has(ball.seq)) {
             return;
           }
-          lastSeqRef.current = ball.seq;
+          seenSeqsRef.current.add(ball.seq);
+          if (seenSeqsRef.current.size > 500) {
+            const oldest = seenSeqsRef.current.values().next().value;
+            if (oldest !== undefined) seenSeqsRef.current.delete(oldest);
+          }
+          const prevSeq = lastSeqRef.current;
+          lastSeqRef.current = Math.max(prevSeq ?? 0, ball.seq);
+          if (prevSeq !== null && ball.seq > prevSeq + 1) {
+            void api
+              .getBalls(matchId, prevSeq)
+              .then((res) => {
+                if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (!active) return;
+                for (const missed of res.balls) {
+                  if (!seenSeqsRef.current.has(missed.seq)) {
+                    seenSeqsRef.current.add(missed.seq);
+                    lastSeqRef.current = Math.max(lastSeqRef.current ?? 0, missed.seq);
+                    callbacksRef.current.onBall(missed);
+                  }
+                }
+              })
+              .catch(() => {});
+          }
           callbacksRef.current.onBall(ball);
         } else if (type === "commentary") {
           callbacksRef.current.onCommentary(data as unknown as CommentaryEvent);
@@ -106,7 +145,11 @@ export function useMatchStream(options: UseMatchStreamOptions) {
           window.clearInterval(pingTimer);
           pingTimer = null;
         }
-        if (!active) return;
+        if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (!active) return;
         setStatus(navigator.onLine ? "reconnecting" : "offline");
         const delay = Math.min(8000, 600 * Math.pow(1.6, retryAttempt));
         retryAttempt += 1;
@@ -120,6 +163,10 @@ export function useMatchStream(options: UseMatchStreamOptions) {
 
     const handleOnline = () => {
       if (active && (!socket || socket.readyState === WebSocket.CLOSED)) {
+        if (reconnectTimer !== null) {
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
         connect();
       }
     };

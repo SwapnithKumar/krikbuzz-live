@@ -97,6 +97,12 @@ class OllamaClient(JsonGeneration):
             GeminiClient(api_key=cfg.gemini_api_key, model=cfg.gemini_model)
             if cfg.gemini_fallback and cfg.gemini_api_key.strip() else None
         )
+        self._client: httpx.AsyncClient | None = None
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient()
+        return self._client
 
     @property
     def is_configured(self) -> bool:
@@ -122,12 +128,14 @@ class OllamaClient(JsonGeneration):
         if json_mode:
             body["format"] = "json"
         try:
-            async with httpx.AsyncClient(timeout=timeout or self.default_timeout) as client:
-                response = await client.post(self.url, json=body)
-                response.raise_for_status()
-                content = response.json()["message"]["content"]
-                if isinstance(content, str) and content.strip():
-                    return content.strip()
+            client = self._get_client()
+            response = await client.post(
+                self.url, json=body, timeout=timeout or self.default_timeout
+            )
+            response.raise_for_status()
+            content = response.json()["message"]["content"]
+            if isinstance(content, str) and content.strip():
+                return content.strip()
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             logger.warning("Ollama request failed (%s)", type(exc).__name__)
         if self.fallback:
@@ -155,6 +163,12 @@ class GroqClient(JsonGeneration):
         self.default_timeout = (
             timeout_seconds if timeout_seconds is not None else settings.ai_timeout_seconds
         )
+        self._client: httpx.AsyncClient | None = None
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient()
+        return self._client
 
     @property
     def is_configured(self) -> bool:
@@ -195,15 +209,16 @@ class GroqClient(JsonGeneration):
             body["response_format"] = {"type": "json_object"}
 
         try:
-            async with httpx.AsyncClient(timeout=timeout or self.default_timeout) as client:
-                response = await client.post(
-                    self.BASE_URL,
-                    headers={
-                        "Authorization": f"Bearer {self.api_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json=body,
-                )
+            client = self._get_client()
+            response = await client.post(
+                self.BASE_URL,
+                headers={
+                    "Authorization": f"Bearer {self.api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=body,
+                timeout=timeout or self.default_timeout,
+            )
             if response.status_code != 200:
                 logger.warning(
                     "Groq API returned non-200 status",

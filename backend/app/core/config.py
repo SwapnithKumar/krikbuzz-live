@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -61,6 +61,15 @@ class Settings(BaseSettings):
         if value <= 0:
             raise ValueError("SIMULATOR_BALL_INTERVAL_SECONDS must be positive")
         return value
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        if self.app_env in {"production", "staging"}:
+            if self.jwt_secret == "dev-only-change-in-production-use-at-least-32-bytes-key":
+                raise ValueError("JWT_SECRET must be overridden in production/staging")
+            if self.admin_password == "AdminStrongPassword123!":
+                raise ValueError("ADMIN_PASSWORD must be overridden in production/staging")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

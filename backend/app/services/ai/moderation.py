@@ -5,6 +5,7 @@ Covers English, Hindi/Hinglish, Telugu/Tenglish, Tamil/Tanglish, and Kannada abu
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 
@@ -73,7 +74,7 @@ async def moderate_message(text: str, gemini: LLMClient) -> ModerationVerdict:
         "Block slurs, insults, name-calling (e.g. 'howle', 'erri', 'chutiya', 'idiot', 'trash'), "
         "harassment, threats, severe profanity, or spam. Allow friendly sports banter, greetings "
         "('hi', 'hlo', 'super shot', 'ee sala cup namde'), and fair gameplay criticism.\n"
-        f'MESSAGE: """{text}"""\n'
+        f"MESSAGE_JSON: {json.dumps(text)}\n"
         'Respond strictly in JSON: {"allowed": true|false, "reason": "short reason or null"}'
     )
     parsed = await gemini.generate_json(
