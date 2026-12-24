@@ -22,3 +22,14 @@ visudo -cf "$tmp"
 install -m 440 "$tmp" /etc/sudoers.d/krikdeploy
 unlink "$tmp"
 echo 'Deployment account ready'
+
+# Match the lock used by GitHub Actions. The deploy user must own the file.
+if [[ ! -e "$home/deploy.lock" ]]; then
+  runuser -u "$user" -- touch "$home/deploy.lock"
+fi
+if ! command -v cron >/dev/null; then
+  apt-get update
+  apt-get install -y cron
+fi
+install -o root -g root -m 644 "$(dirname "$0")/krikbuzz-cache" /etc/cron.d/krikbuzz-cache
+systemctl enable --now cron

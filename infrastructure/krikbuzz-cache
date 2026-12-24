@@ -1,0 +1,2 @@
+# Weekly on Sunday, VM local time. Skip if a deployment holds the lock.
+15 3 * * 0 root /usr/bin/flock -n /home/krikdeploy/deploy.lock /usr/bin/docker builder prune --force --filter until=168h 2>&1 | /usr/bin/logger -t krikbuzz-cache
