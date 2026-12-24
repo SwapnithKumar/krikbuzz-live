@@ -8,7 +8,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set admin password}
       JWT_SECRET: ${JWT_SECRET:?set JWT secret}
       CORS_ORIGINS: https://${DOMAIN:?set hostname}
-      SIMULATOR_BALL_INTERVAL_SECONDS: "10"
+      SIMULATOR_BALL_INTERVAL_SECONDS: "3"
       AI_BALL_COMMENTARY_ENABLED: "false"
     ports: !reset []
     depends_on:
