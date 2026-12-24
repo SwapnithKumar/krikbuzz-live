@@ -1,0 +1,144 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.empty {
+  padding: var(--space-4);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--size-label);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--size-badge);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  color: var(--accent-brand-text);
+}
+
+.headline {
+  font-size: 1rem;
+  font-weight: var(--weight-medium);
+  margin-top: 2px;
+}
+
+.direct {
+  font-size: var(--size-label);
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--accent-brand);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-2);
+}
+
+@media (min-width: 520px) {
+  .grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.block {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--size-caption);
+}
+
+.block h4 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--size-badge);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  margin-bottom: 5px;
+}
+
+.block ul {
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.verified {
+  background: var(--evidence-verified-bg);
+  color: var(--evidence-verified-fg);
+}
+
+.calculated {
+  background: var(--evidence-calc-bg);
+  color: var(--evidence-calc-fg);
+}
+
+.estimate {
+  background: var(--evidence-est-bg);
+  color: var(--evidence-est-fg);
+}
+
+.tactical {
+  background: var(--evidence-tactic-bg);
+  color: var(--evidence-tactic-fg);
+}
+
+.disclaimer {
+  font-size: var(--size-badge);
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.skeletonHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skelLine {
+  height: 16px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
+  animation: skelPulse 1.3s ease-in-out infinite;
+}
+
+.skelTitle {
+  width: 65%;
+}
+
+.skelBlock {
+  height: 62px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  animation: skelPulse 1.3s ease-in-out infinite;
+}
+
+@keyframes skelPulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}

@@ -1,0 +1,136 @@
+.card {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1rem;
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.count {
+  font-size: var(--size-caption);
+  color: var(--text-muted);
+}
+
+.state {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: var(--size-caption);
+  color: var(--text-muted);
+}
+
+.tableWrap {
+  max-height: 280px;
+  overflow: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-label);
+}
+
+.table th {
+  text-align: left;
+  font-size: var(--size-badge);
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.table td {
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.row {
+  transition: background-color 0.12s ease;
+}
+
+.row:hover {
+  background: var(--bg-hover);
+}
+
+.row:last-child td {
+  border-bottom: none;
+}
+
+.meRow {
+  background: var(--accent-brand-soft);
+}
+
+.meRow:hover {
+  background: var(--accent-brand-soft);
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pts {
+  color: var(--accent-brand-text);
+  font-weight: var(--weight-medium);
+}
+
+.name {
+  color: var(--text-primary);
+  font-weight: var(--weight-medium);
+}
+
+.youTag {
+  margin-left: 6px;
+  font-size: var(--size-badge);
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  font-weight: var(--weight-medium);
+}
+
+.rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-xs);
+  font-size: var(--size-caption);
+  font-weight: var(--weight-heading);
+  font-variant-numeric: tabular-nums;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.rankGold {
+  background: var(--rank-gold-bg);
+  color: var(--rank-gold-fg);
+}
+
+.rankSilver {
+  background: var(--rank-silver-bg);
+  color: var(--rank-silver-fg);
+}
+
+.rankBronze {
+  background: var(--rank-bronze-bg);
+  color: var(--rank-bronze-fg);
+}

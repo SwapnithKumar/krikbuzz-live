@@ -1,0 +1,364 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.empty {
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--size-body);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--badge-demo-bg);
+  color: var(--badge-demo-fg);
+  font-size: var(--size-caption);
+}
+
+.topControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.innPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pill {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
+  font-size: var(--size-caption);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.pillActive {
+  background: var(--accent-brand-soft);
+  color: var(--accent-brand-text);
+  border-color: var(--accent-brand);
+}
+
+.select {
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  font-size: var(--size-caption);
+}
+
+.subTabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  overflow-x: auto;
+}
+
+.subTab {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 8px 12px;
+  font-size: var(--size-caption);
+  font-weight: var(--weight-medium);
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.subTabActive {
+  color: var(--accent-brand-text);
+  border-bottom-color: var(--accent-brand);
+}
+
+.wagonGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .wagonGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.svgCard,
+.pitchCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.wagonSvg {
+  width: 100%;
+  max-width: 260px;
+  height: auto;
+}
+
+.pitchSvg {
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+}
+
+.fieldOuter {
+  fill: rgba(16, 185, 129, 0.14);
+  stroke: var(--accent-brand);
+  stroke-width: 1.5;
+}
+
+.fieldInner {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-dasharray: 4 3;
+  stroke-width: 1;
+}
+
+.pitchRect {
+  fill: rgba(217, 179, 130, 0.65);
+  stroke: rgba(120, 90, 50, 0.5);
+}
+
+.pitchSurface {
+  fill: rgba(217, 179, 130, 0.25);
+  stroke: var(--border-strong);
+}
+
+.sectorLine {
+  stroke: var(--border-subtle);
+  stroke-width: 0.8;
+}
+
+.axisText {
+  fill: var(--text-muted);
+  font-size: 8.5px;
+  text-transform: capitalize;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: var(--size-badge);
+  color: var(--text-secondary);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.blockTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--size-caption);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-2);
+}
+
+.zoneList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zoneRow {
+  display: grid;
+  grid-template-columns: 92px 1fr 28px;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--size-caption);
+}
+
+.zoneName {
+  color: var(--text-secondary);
+}
+
+.zoneTrack {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.zoneFill {
+  height: 100%;
+  background: var(--accent-brand);
+  border-radius: 999px;
+}
+
+.zoneVal {
+  text-align: right;
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.phaseGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-2);
+}
+
+.phaseCard {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.phaseLabel {
+  font-size: var(--size-badge);
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.phaseScore {
+  font-size: 1.25rem;
+  font-family: var(--font-display);
+}
+
+.phaseMeta {
+  font-size: var(--size-badge);
+  color: var(--text-secondary);
+}
+
+.partners {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.partnerRow {
+  display: grid;
+  grid-template-columns: 36px 1fr 78px;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--size-caption);
+}
+
+.partnerWkt {
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+}
+
+.partnerBarWrap {
+  height: 10px;
+  background: var(--bg-elevated);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.partnerBar {
+  height: 100%;
+  background: var(--accent-four);
+}
+
+.partnerVal {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--size-caption);
+}
+
+.table th,
+.table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.table th {
+  font-size: var(--size-badge);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.turningWrap {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-3);
+}
+
+.tpList {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tpItem {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: var(--size-caption);
+}
+
+.tpItem p {
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.tpTag {
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--size-badge);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}

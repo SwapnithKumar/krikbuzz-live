@@ -1,0 +1,109 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.header h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--size-caption);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.sub {
+  font-size: var(--size-badge);
+  color: var(--text-muted);
+}
+
+.error {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-wicket-soft);
+  color: var(--accent-wicket-text);
+  font-size: var(--size-caption);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card {
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.cardHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: var(--size-caption);
+}
+
+.title {
+  font-weight: var(--weight-medium);
+}
+
+.pts {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--size-badge);
+  color: var(--accent-brand-text);
+  font-weight: var(--weight-medium);
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.optBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  font-size: var(--size-badge);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.optBtn:hover:not(:disabled) {
+  border-color: var(--accent-brand);
+  color: var(--text-primary);
+}
+
+.optSelected {
+  background: var(--accent-brand-soft);
+  color: var(--accent-brand-text);
+  border-color: var(--accent-brand);
+}
+
+.optPending {
+  border-color: var(--accent-brand);
+  color: var(--text-primary);
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

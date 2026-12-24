@@ -1,0 +1,1 @@
+export { FavoritesDashboard } from "./FavoritesDashboard";

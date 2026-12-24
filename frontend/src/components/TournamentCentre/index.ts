@@ -1,0 +1,1 @@
+export { TournamentCentre } from "./TournamentCentre";

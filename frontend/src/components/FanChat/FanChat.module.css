@@ -1,0 +1,185 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1rem;
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.modBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--size-caption);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 400px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 6px 0;
+}
+
+.empty {
+  margin: auto;
+  text-align: center;
+  font-size: var(--size-label);
+  color: var(--text-muted);
+}
+
+.bubble {
+  padding: 6px 8px;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.12s ease;
+}
+
+.bubble:hover {
+  background: var(--bg-hover);
+}
+
+.bubbleMine {
+  border-left-color: var(--accent-brand);
+  background: var(--accent-brand-soft);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.author {
+  font-size: var(--size-label);
+  font-weight: var(--weight-medium);
+  color: var(--text-primary);
+}
+
+.time {
+  font-size: var(--size-badge);
+  color: var(--text-muted);
+}
+
+.text {
+  padding-left: 30px;
+  font-size: var(--size-body);
+  color: var(--text-secondary);
+  word-break: break-word;
+  line-height: 1.45;
+}
+
+.error {
+  font-size: var(--size-label);
+  color: var(--accent-wicket-text);
+  background: var(--accent-wicket-soft);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+}
+
+.form {
+  display: flex;
+  gap: 8px;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  font-size: var(--size-body);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.sendBtn {
+  width: 40px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  transition: background-color 0.15s ease;
+}
+
+.sendBtn:hover:not(:disabled) {
+  background: var(--accent-brand-hover);
+}
+
+.sendBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+.bubblePending {
+  opacity: 0.78;
+}
+
+.sendingTag {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--size-badge);
+  color: var(--text-muted);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.messages {
+  height: clamp(215px, 39dvh, 420px);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+.empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: var(--size-label);
+  text-align: center;
+}
+.empty strong {
+  color: var(--text-primary);
+  font-size: 1rem;
+}
+.title {
+  font-size: var(--size-title);
+}
