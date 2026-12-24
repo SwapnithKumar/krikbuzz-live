@@ -146,7 +146,12 @@ export function AskMatch({ matchId, token, onRequireAuth }: AskMatchProps) {
       setError("Voice capture failed. Please type your question instead.");
     };
     recognition.onend = () => setListening(false);
-    recognition.start();
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+      setError("Voice capture could not be started. Please type your question instead.");
+    }
   };
 
   return (

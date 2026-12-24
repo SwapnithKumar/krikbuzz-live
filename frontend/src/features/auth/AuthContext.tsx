@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api } from "../../services/api";
+import { ApiError, api, setUnauthorizedHandler } from "../../services/api";
 import type { User } from "../../types";
 
 interface AuthContextValue {
@@ -19,6 +19,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(token));
 
+  const logout = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+    setUser(null);
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(logout);
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
+
   useEffect(() => {
     let active = true;
     if (!token) {
@@ -31,8 +42,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((u) => {
         if (active) setUser(u);
       })
-      .catch(() => {
-        if (active) {
+      .catch((err) => {
+        if (active && err instanceof ApiError && err.status === 401) {
           localStorage.removeItem(TOKEN_KEY);
           setToken(null);
           setUser(null);
@@ -58,12 +69,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(TOKEN_KEY, res.token);
     setToken(res.token);
     setUser(res.user);
-  }, []);
-
-  const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    setToken(null);
-    setUser(null);
   }, []);
 
   return (

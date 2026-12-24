@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Calendar, Trophy } from "lucide-react";
 import { api } from "../../services/api";
@@ -10,20 +10,28 @@ export interface TournamentCentreProps {
 }
 
 export function TournamentCentre({ onOpenMatch }: TournamentCentreProps) {
-  const [selectedId, setSelectedId] = useState<string>("kpl-t20-2026");
+  const [selectedId, setSelectedId] = useState<string>("");
 
   const listQuery = useQuery({
     queryKey: ["tournaments"],
     queryFn: api.listTournaments,
   });
 
+  const tournaments = listQuery.data?.tournaments ?? [];
+  const activeId = selectedId || tournaments[0]?.id || "";
+
+  useEffect(() => {
+    if (!selectedId && tournaments[0]?.id) {
+      setSelectedId(tournaments[0].id);
+    }
+  }, [selectedId, tournaments]);
+
   const detailQuery = useQuery({
-    queryKey: ["tournament-detail", selectedId],
-    queryFn: () => api.getTournament(selectedId),
-    enabled: Boolean(selectedId),
+    queryKey: ["tournament-detail", activeId],
+    queryFn: () => api.getTournament(activeId),
+    enabled: Boolean(activeId),
   });
 
-  const tournaments = listQuery.data?.tournaments ?? [];
   const detail = detailQuery.data;
 
   return (
@@ -39,12 +47,19 @@ export function TournamentCentre({ onOpenMatch }: TournamentCentreProps) {
         </div>
       </div>
 
+      {listQuery.isLoading && <p className={styles.sub}>Loading tournaments…</p>}
+      {listQuery.isError && (
+        <p className={styles.sub} role="alert">
+          Unable to load tournaments right now.
+        </p>
+      )}
+
       <div className={styles.selector}>
         {tournaments.map((t) => (
           <button
             key={t.id}
             type="button"
-            className={`${styles.compCard} ${selectedId === t.id ? styles.compActive : ""}`}
+            className={`${styles.compCard} ${activeId === t.id ? styles.compActive : ""}`}
             onClick={() => setSelectedId(t.id)}
           >
             <div className={styles.compTop}>

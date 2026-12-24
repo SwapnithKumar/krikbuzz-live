@@ -347,26 +347,33 @@ export function App() {
     }
   }, [commentaryQuery.data, selectedMatchId]);
 
+  const resetMatchState = useCallback(() => {
+    setBriefingOpen(false);
+    setSection("commentary");
+    setMatch(null);
+    setBalls([]);
+    setCommentaryBySeq({});
+    setInningsSummary(null);
+    setChatMessages([]);
+  }, []);
+
   useEffect(() => {
     const onPopState = () => {
       const r = getRouteFromPath();
       setActiveView(r.view);
       setSelectedMatchId(r.matchId);
+      resetMatchState();
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, []);
+  }, [resetMatchState]);
 
   const navigateView = (view: PlatformView) => {
     const path = view === "home" ? "/" : `/${view}`;
     window.history.pushState({}, "", path);
     setActiveView(view);
     setSelectedMatchId(null);
-    setMatch(null);
-    setBalls([]);
-    setCommentaryBySeq({});
-    setInningsSummary(null);
-    setChatMessages([]);
+    resetMatchState();
     if (view !== "players") setFocusedPlayerId(null);
   };
 
@@ -375,6 +382,7 @@ export function App() {
     window.history.pushState({}, "", "/players");
     setActiveView("players");
     setSelectedMatchId(null);
+    resetMatchState();
   };
 
   const handleSelectMatch = (id: string) => {
@@ -426,17 +434,18 @@ export function App() {
 
   useEffect(() => {
     if (match && balls.length > 0 && !isOfflineCache) {
-      saveOfflineSnapshot(match, balls);
+      saveOfflineSnapshot(match, balls.slice(-100));
     }
   }, [match, balls, isOfflineCache]);
 
   const handleSnapshot = useCallback((snapMatch: MatchInfo, recentBalls: BallEvent[]) => {
     setMatch(snapMatch);
-    setBalls(recentBalls);
+    const currentCycleBalls = recentBalls.filter((b) => b.cycle === snapMatch.current_cycle);
+    setBalls(currentCycleBalls);
     setIsOfflineCache(false);
-    saveOfflineSnapshot(snapMatch, recentBalls);
+    saveOfflineSnapshot(snapMatch, currentCycleBalls.slice(-100));
     const seedComm: Record<number, { text: string; provider: string }> = {};
-    for (const b of recentBalls) {
+    for (const b of currentCycleBalls) {
       if (b.commentary) {
         seedComm[b.seq] = {
           text: b.commentary,
@@ -452,7 +461,9 @@ export function App() {
       setIsOfflineCache(false);
       setBalls((prev) => {
         if (prev.some((b) => b.seq === ball.seq)) return prev;
-        return [...prev, ball].sort((a, b) => a.seq - b.seq).slice(-80);
+        // Reset the feed when the match rolls over to a new cycle
+        const sameCycle = prev.filter((b) => b.cycle === ball.cycle);
+        return [...sameCycle, ball].sort((a, b) => a.seq - b.seq).slice(-350);
       });
       setMatch((m) => {
         if (!m || m.id !== ball.match_id || ball.seq < m.last_seq) return m;
@@ -460,15 +471,16 @@ export function App() {
           ...m,
           status: "live",
           result_text: null,
-          ...(ball.innings !== m.current_innings &&
-          m.format !== "TEST" &&
-          m.format !== "FIRST_CLASS"
+          ...(ball.innings !== m.current_innings
             ? { batting_team: m.bowling_team, bowling_team: m.batting_team }
             : {}),
           current_cycle: ball.cycle,
           current_innings: ball.innings,
           current_over: ball.over,
-          next_predictable_over: Math.min(m.overs_per_innings, ball.over + 1),
+          next_predictable_over:
+            m.overs_per_innings > 0
+              ? Math.min(m.overs_per_innings, ball.over + 1)
+              : ball.over + 1,
           last_seq: Math.max(m.last_seq, ball.seq),
           score: ball.score,
           updated_at: ball.timestamp,
@@ -749,21 +761,42 @@ export function App() {
                   inningsSummary={
                     inningsSummary?.cycle === match?.current_cycle ? inningsSummary : null
                   }
+                  ballsPerOver={match?.format === "HUNDRED" ? 5 : 6}
                 />
               )}
               {section === "scorecard" && (
-                <Scorecard
-                  key={selectedMatchId}
-                  scorecard={effectiveScorecard}
-                  loading={scorecardQuery.isLoading && !effectiveScorecard}
-                />
+                <>
+                  {scorecardQuery.isError && !effectiveScorecard && (
+                    <div className={styles.offlineBanner} role="alert">
+                      Unable to load scorecard.{" "}
+                      <button type="button" onClick={() => void scorecardQuery.refetch()}>
+                        Retry
+                      </button>
+                    </div>
+                  )}
+                  <Scorecard
+                    key={selectedMatchId}
+                    scorecard={effectiveScorecard}
+                    loading={scorecardQuery.isLoading && !effectiveScorecard}
+                  />
+                </>
               )}
               {section === "analytics" && (
-                <AnalyticsPanel
-                  key={selectedMatchId}
-                  analytics={analyticsQuery.data ?? null}
-                  loading={analyticsQuery.isLoading}
-                />
+                <>
+                  {analyticsQuery.isError && (
+                    <div className={styles.offlineBanner} role="alert">
+                      Unable to load analytics.{" "}
+                      <button type="button" onClick={() => void analyticsQuery.refetch()}>
+                        Retry
+                      </button>
+                    </div>
+                  )}
+                  <AnalyticsPanel
+                    key={selectedMatchId}
+                    analytics={analyticsQuery.data ?? null}
+                    loading={analyticsQuery.isLoading}
+                  />
+                </>
               )}
               {section === "graphs" && (
                 <MatchCharts
@@ -798,11 +831,27 @@ export function App() {
                       });
                     }}
                   />
+                  {leaderboardQuery.isError && (
+                    <div className={styles.offlineBanner} role="alert">
+                      Unable to load leaderboard.{" "}
+                      <button type="button" onClick={() => void leaderboardQuery.refetch()}>
+                        Retry
+                      </button>
+                    </div>
+                  )}
                   <Leaderboard
                     entries={leaderboardQuery.data?.leaderboard ?? []}
                     loading={leaderboardQuery.isLoading}
                     currentUserId={user?.id}
                   />
+                  {marketsQuery.isError && (
+                    <div className={styles.offlineBanner} role="alert">
+                      Unable to load prediction markets.{" "}
+                      <button type="button" onClick={() => void marketsQuery.refetch()}>
+                        Retry
+                      </button>
+                    </div>
+                  )}
                   <MarketPredictions
                     matchId={selectedMatchId}
                     markets={marketsQuery.data?.markets ?? []}
@@ -831,6 +880,14 @@ export function App() {
                   onToggle={(event) => setBriefingOpen(event.currentTarget.open)}
                 >
                   <summary>AI tactical briefing</summary>
+                  {strategistQuery.isError && (
+                    <div className={styles.offlineBanner} role="alert">
+                      Unable to load AI briefing.{" "}
+                      <button type="button" onClick={() => void strategistQuery.refetch()}>
+                        Retry
+                      </button>
+                    </div>
+                  )}
                   <AIStrategist
                     report={strategistQuery.data ?? null}
                     loading={strategistQuery.isLoading}
@@ -838,14 +895,24 @@ export function App() {
                 </details>
               </div>
               {section === "chat" && (
-                <FanChat
-                  key={selectedMatchId}
-                  matchId={selectedMatchId}
-                  messages={chatMessages}
-                  token={token}
-                  currentUserId={user?.id}
-                  onRequireAuth={() => setAuthOpen(true)}
-                />
+                <>
+                  {chatHistoryQuery.isError && (
+                    <div className={styles.offlineBanner} role="alert">
+                      Unable to load chat history.{" "}
+                      <button type="button" onClick={() => void chatHistoryQuery.refetch()}>
+                        Retry
+                      </button>
+                    </div>
+                  )}
+                  <FanChat
+                    key={selectedMatchId}
+                    matchId={selectedMatchId}
+                    messages={chatMessages}
+                    token={token}
+                    currentUserId={user?.id}
+                    onRequireAuth={() => setAuthOpen(true)}
+                  />
+                </>
               )}
             </section>
           </>

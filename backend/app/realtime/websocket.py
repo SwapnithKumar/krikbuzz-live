@@ -68,11 +68,12 @@ async def match_websocket(
                         await websocket.send_json(ball_evt)
                         last_replayed_seq = seq
         else:
+
             def _load_snapshot() -> tuple[dict, list[dict]]:
                 with session_scope() as db:
                     match = db.get(Match, matchId)
                     assert match is not None
-                    return serialize_match(db, match), get_recent_balls(db, matchId, limit=25)
+                    return serialize_match(db, match), get_recent_balls(db, matchId, limit=350)
 
             match_data, recent_balls = await asyncio.to_thread(_load_snapshot)
             last_replayed_seq = match_data["last_seq"]

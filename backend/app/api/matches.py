@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_admin
-from app.db.session import get_db
+from app.db.session import get_db, session_scope
 from app.models import AICommentary, InningsSummary, Match, MatchInterruption, Player, User
 from app.schemas.contracts import (
     BallsListResponse,
@@ -23,17 +23,72 @@ router = APIRouter(prefix="/api/matches", tags=["matches"])
 
 
 @router.get("", response_model=MatchesListResponse)
-def list_matches(db: Annotated[Session, Depends(get_db)]) -> MatchesListResponse:
-    matches = db.scalars(select(Match).order_by(Match.created_at.asc())).all()
-    return MatchesListResponse(matches=[MatchResponse(**serialize_match(db, m)) for m in matches])
+async def list_matches(request: Request) -> MatchesListResponse:
+    infra = request.app.state.infra
+
+    def _load_matches() -> list[Match]:
+        with session_scope() as db:
+            rows = db.scalars(select(Match).order_by(Match.created_at.asc())).all()
+            for m in rows:
+                db.expunge(m)
+            return list(rows)
+
+    matches = await asyncio.to_thread(_load_matches)
+    out: list[MatchResponse] = []
+    for m in matches:
+        cached = await infra.get_cached_match_snapshot(m.id)
+        if (
+            cached is not None
+            and cached.get("last_seq") == m.last_seq
+            and cached.get("current_cycle") == m.current_cycle
+            and cached.get("status") == m.status
+        ):
+            out.append(MatchResponse(**cached))
+            continue
+
+        def _serialize_one(match_id: str = m.id) -> dict:
+            with session_scope() as db:
+                row = db.get(Match, match_id)
+                assert row is not None
+                return serialize_match(db, row)
+
+        data = await asyncio.to_thread(_serialize_one)
+        await infra.cache_match_snapshot(m.id, data, ttl_seconds=30)
+        out.append(MatchResponse(**data))
+    return MatchesListResponse(matches=out)
 
 
 @router.get("/{match_id}", response_model=MatchResponse)
-def get_match(match_id: str, db: Annotated[Session, Depends(get_db)]) -> MatchResponse:
-    match = db.get(Match, match_id)
-    if match is None:
+async def get_match(match_id: str, request: Request) -> MatchResponse:
+    infra = request.app.state.infra
+
+    def _load_head() -> tuple[int, int, str] | None:
+        with session_scope() as db:
+            m = db.get(Match, match_id)
+            return None if m is None else (m.last_seq, m.current_cycle, m.status)
+
+    head = await asyncio.to_thread(_load_head)
+    if head is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found")
-    return MatchResponse(**serialize_match(db, match))
+    last_seq, current_cycle, match_status = head
+    cached = await infra.get_cached_match_snapshot(match_id)
+    if (
+        cached is not None
+        and cached.get("last_seq") == last_seq
+        and cached.get("current_cycle") == current_cycle
+        and cached.get("status") == match_status
+    ):
+        return MatchResponse(**cached)
+
+    def _serialize() -> dict:
+        with session_scope() as db:
+            m = db.get(Match, match_id)
+            assert m is not None
+            return serialize_match(db, m)
+
+    data = await asyncio.to_thread(_serialize)
+    await infra.cache_match_snapshot(match_id, data, ttl_seconds=30)
+    return MatchResponse(**data)
 
 
 @router.get("/{match_id}/players")
@@ -67,21 +122,31 @@ def get_match_players(match_id: str, db: Annotated[Session, Depends(get_db)]) ->
 async def get_match_balls(
     match_id: str,
     request: Request,
-    db: Annotated[Session, Depends(get_db)],
     since: int = Query(default=0, ge=0),
     limit: int = Query(default=500, ge=1, le=2000),
 ) -> BallsListResponse:
-    match = await asyncio.to_thread(db.get, Match, match_id)
-    if match is None:
+    def _get_head() -> int | None:
+        with session_scope() as db:
+            m = db.get(Match, match_id)
+            return None if m is None else m.last_seq
+
+    last_seq = await asyncio.to_thread(_get_head)
+    if last_seq is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found")
+
     # Cricbuzz hot-window pattern: try Valkey/Redis Stream RAM cache first
     hot = await request.app.state.infra.read_balls_since_hot(
-        match_id, since, expected_last_seq=match.last_seq
+        match_id, since, expected_last_seq=last_seq
     )
     if hot is not None:
-        return BallsListResponse(balls=hot[:limit], last_seq=match.last_seq)  # type: ignore[arg-type]
-    balls = await asyncio.to_thread(get_balls_since, db, match_id, since, limit)
-    return BallsListResponse(balls=balls, last_seq=match.last_seq)  # type: ignore[arg-type]
+        return BallsListResponse(balls=hot[:limit], last_seq=last_seq)  # type: ignore[arg-type]
+
+    def _load_balls() -> list[dict]:
+        with session_scope() as db:
+            return get_balls_since(db, match_id, since, limit)
+
+    balls = await asyncio.to_thread(_load_balls)
+    return BallsListResponse(balls=balls, last_seq=last_seq)  # type: ignore[arg-type]
 
 
 @router.get("/{match_id}/scorecard")

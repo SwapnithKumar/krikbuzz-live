@@ -93,6 +93,8 @@ class RealtimeInfra:
             return
         self._started = True
         if self.redis_url:
+            client: aioredis.Redis | None = None
+            pubsub_client: aioredis.Redis | None = None
             try:
                 client = aioredis.from_url(
                     self.redis_url,
@@ -122,6 +124,12 @@ class RealtimeInfra:
                 )
                 return
             except Exception as exc:
+                for partial in (pubsub_client, client):
+                    if partial is not None:
+                        try:
+                            await partial.aclose()
+                        except Exception:
+                            pass
                 logger.warning(
                     "Valkey/Redis unreachable; running with single-instance in-memory event bus fallback",
                     extra={"fields": {"error": str(exc)}},

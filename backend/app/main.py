@@ -33,7 +33,8 @@ def create_app(override_settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         init_db(settings.database_url)
-        create_all_tables()
+        if settings.is_sqlite or settings.app_env == "test":
+            create_all_tables()
         with session_scope() as db:
             seed_initial_data(db, settings)
 
@@ -93,6 +94,7 @@ def create_app(override_settings: Settings | None = None) -> FastAPI:
             await ai_worker.stop()
             await outbox.stop()
             await infra.stop()
+            await llm.aclose()
             logger.info("Krikbuzz Live backend shut down cleanly")
 
     app = FastAPI(

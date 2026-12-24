@@ -178,8 +178,12 @@ def validate_safe_select_sql(sql: str) -> tuple[bool, str, str]:
         if tbl not in ALLOWED_TABLES:
             return False, "", f"Table '{tbl}' is not in the public allowlist"
 
-    # Reject unqualified wildcard over predictions (could leak user_id)
-    if re.search(r"\bSELECT\s+\*\s+FROM\s+predictions\b", without_strings, re.IGNORECASE):
+    # Reject any wildcard column selection when predictions is queried (could leak user_id)
+    if "predictions" in referenced and re.search(
+        r"(?:\bSELECT\s+(?:DISTINCT\s+)?|,\s*)(?:[`\"\[\]a-zA-Z0-9_]+\s*\.\s*)?\*(?:\s*,|\s+FROM\b)",
+        without_strings,
+        re.IGNORECASE,
+    ):
         return False, "", "Wildcard SELECT on predictions is disallowed"
 
     # Wrap outer query so LIMIT 50 always caps the final result without touching subqueries

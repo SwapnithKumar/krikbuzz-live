@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Ball, Match, Prediction
+from app.services.formats import get_format_config
 from app.services.match_engine import get_active_innings
 from app.services.scoring import current_over_number
 
@@ -36,9 +37,15 @@ def create_prediction(
     if match.status == "completed":
         raise PredictionError("This match has completed; predictions are closed.", status_code=409)
 
-    if over_number < 1 or over_number > match.overs_per_innings:
+    cfg = get_format_config(match.format, match.format_config, match.overs_per_innings)
+    max_overs = (
+        cfg.effective_max_legal_balls // cfg.balls_per_over
+        if cfg.effective_max_legal_balls is not None
+        else None
+    )
+    if over_number < 1 or (max_overs is not None and over_number > max_overs):
         raise PredictionError(
-            f"Over must be between 1 and {match.overs_per_innings}", status_code=422
+            f"Over must be between 1 and {max_overs}", status_code=422
         )
 
     cycle = match.current_cycle
@@ -52,7 +59,7 @@ def create_prediction(
     # Locking check 2: if predicting current innings, check if target over already started or finished
     if innings == match.current_innings:
         active_innings = get_active_innings(db, match)
-        curr_over = current_over_number(active_innings.legal_balls)
+        curr_over = current_over_number(active_innings.legal_balls, cfg.balls_per_over)
         if over_number < curr_over:
             raise PredictionError(
                 f"Over {over_number} has already completed; predictions are locked.",

@@ -7,6 +7,7 @@ Create Date: 2026-12-21
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0002_cricbuzz_rich_schema"

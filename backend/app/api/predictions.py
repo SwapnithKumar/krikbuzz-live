@@ -23,23 +23,17 @@ router = APIRouter(prefix="/api/matches", tags=["predictions"])
 
 class MarketPredictionRequest(BaseModel):
     market_type: str = Field(
-        pattern="^(match_winner|next_wicket|next_boundary|next_six|score_range|top_scorer)$"
+        pattern="^(match_winner|next_wicket|next_boundary|score_range|top_scorer)$"
     )
     selection: str = Field(min_length=1, max_length=120)
     innings: int = Field(default=1, ge=1, le=6)
 
 
-@router.get("/{match_id}/predictions/markets")
-def list_prediction_markets(
-    match_id: str,
-    db: Annotated[Session, Depends(get_db)],
-) -> dict:
-    match = db.get(Match, match_id)
-    if match is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found")
+def _build_prediction_markets(match: Match) -> list[dict]:
     roster_a = get_roster(match.team_a)["batters"][:5]
     roster_b = get_roster(match.team_b)["batters"][:5]
-    markets = [
+    is_t20_like = match.format in {"T20", "T20_FRANCHISE", "WOMENS_T20", "YOUTH_T20"}
+    return [
         {
             "market_type": "match_winner",
             "title": "Match Winner",
@@ -67,7 +61,7 @@ def list_prediction_markets(
             "points": 25,
             "locked": match.status in {"completed", "abandoned"},
             "options": ["Under 150", "150–179", "180–209", "210+"]
-            if match.format in {"T20", "T20_FRANCHISE", "WOMENS_T20", "YOUTH_T20"}
+            if is_t20_like
             else ["Under 220", "220–279", "280–339", "340+"],
         },
         {
@@ -78,7 +72,22 @@ def list_prediction_markets(
             "options": roster_a + roster_b,
         },
     ]
-    return {"match_id": match_id, "disclaimer": "Free fan engagement only — no real-money wagering.", "markets": markets}
+
+
+@router.get("/{match_id}/predictions/markets")
+def list_prediction_markets(
+    match_id: str,
+    db: Annotated[Session, Depends(get_db)],
+) -> dict:
+    match = db.get(Match, match_id)
+    if match is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Match not found")
+    markets = _build_prediction_markets(match)
+    return {
+        "match_id": match_id,
+        "disclaimer": "Free fan engagement only — no real-money wagering.",
+        "markets": markets,
+    }
 
 
 @router.get("/{match_id}/predictions/markets/me")
@@ -143,10 +152,22 @@ def submit_market_prediction(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Selection cannot be empty.",
         )
-    if payload.market_type in {"next_wicket", "next_boundary", "next_six"} and match.status != "live":
+    markets_by_type = {m["market_type"]: m for m in _build_prediction_markets(match)}
+    market = markets_by_type.get(payload.market_type)
+    if market is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Unsupported market type '{payload.market_type}'.",
+        )
+    if market["locked"]:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Live-event predictions are only open while the match is live.",
+            detail=f"Market '{payload.market_type}' is currently locked.",
+        )
+    if selection not in market["options"]:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Invalid selection '{selection}' for market '{payload.market_type}'.",
         )
     row = AdvancedPrediction(
         user_id=current_user.id,

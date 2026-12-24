@@ -7,6 +7,8 @@ import logging
 import random
 from typing import Any
 
+from sqlalchemy import select
+
 from app.core.config import get_settings
 from app.db.session import session_scope
 from app.models import Match
@@ -130,7 +132,10 @@ def simulate_step(
     rng: random.Random | None = None,
 ) -> CommitBallResult:
     with session_scope() as db:
-        match = db.get(Match, match_id)
+        stmt = select(Match).where(Match.id == match_id)
+        if db.bind is not None and db.bind.dialect.name == "postgresql":
+            stmt = stmt.with_for_update()
+        match = db.scalar(stmt)
         if match is None:
             raise ValueError(f"Match '{match_id}' not found")
         innings = get_active_innings(db, match)

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, api } from "../../services/api";
@@ -59,14 +59,16 @@ describe("MarketPredictions", () => {
     await user.click(screen.getByRole("button", { name: "India XI" }));
     expect(screen.getByRole("button", { name: /Saving India XI/i })).toBeDisabled();
 
-    resolveSubmit({
-      id: "mp1",
-      market_type: "match_winner",
-      selection: "India XI",
-      innings: 1,
-      status: "pending",
-      points: 0,
-      created_at: "2026-12-23T12:00:00Z",
+    await act(async () => {
+      resolveSubmit({
+        id: "mp1",
+        market_type: "match_winner",
+        selection: "India XI",
+        innings: 1,
+        status: "pending",
+        points: 0,
+        created_at: "2026-12-23T12:00:00Z",
+      });
     });
 
     await vi.waitFor(() => expect(onSubmitted).toHaveBeenCalledOnce());

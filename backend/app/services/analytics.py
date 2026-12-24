@@ -150,7 +150,7 @@ def compute_match_analytics(db: Session, match_id: str, cycle: int | None = None
                 },
             )
             bt["runs"] += b.batter_runs
-            if b.extra_type != "wide":
+            if not getattr(b, "is_dead_ball", False) and b.extra_type != "wide":
                 bt["balls"] += 1
             if b.is_legal and b.batter_runs == 0:
                 bt["dots"] += 1
