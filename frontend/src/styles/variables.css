@@ -1,0 +1,257 @@
+/* Shared Broadcast Typography, Geometry & Team Identity */
+:root {
+  --size-badge: 0.75rem;
+  --size-caption: 0.8125rem;
+  --size-label: 0.875rem;
+  --size-body: 0.9375rem;
+  --size-title: 1.0625rem;
+  --size-page: clamp(1.3rem, 2.1vw, 1.55rem);
+  --weight-medium: 500;
+  --weight-heading: 540;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --max-content-width: 1380px;
+
+  --scrollbar-thumb: rgba(136, 146, 162, 0.35);
+  --scrollbar-thumb-hover: rgba(136, 146, 162, 0.55);
+}
+
+/* Dark Mode Default — Deep Broadcast Slate */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #080c0f;
+  --bg-surface: #151d25;
+  --bg-elevated: #17222d;
+  --bg-hover: #1e2b38;
+  --bg-subtle: #10171f;
+  --bg-input: #1d252e;
+
+  --bg-topbar: #0d131a;
+  --border-topbar: #242c34;
+  --fg-topbar: #f8fafc;
+  --fg-topbar-muted: #9aa4af;
+  --bg-ticker: #10171f;
+  --bg-ticker-active: #1b2733;
+  --border-ticker: #242c34;
+  --fg-ticker: #e2e6ec;
+  --fg-ticker-muted: #9aa4af;
+
+  --border-subtle: #242c34;
+  --border-strong: #354252;
+
+  --text-primary: #e2e6ec;
+  --text-secondary: #c5ced8;
+  --text-muted: #9aa4af;
+
+  --accent-brand: #00b88a;
+  --accent-brand-hover: #009c75;
+  --accent-brand-soft: rgba(0, 184, 138, 0.14);
+  --accent-brand-text: #34dfb4;
+
+  --accent-live: #f43f5e;
+  --accent-live-soft: rgba(244, 63, 94, 0.16);
+  --accent-info: #38bdf8;
+  --accent-info-soft: rgba(56, 189, 248, 0.14);
+
+  --accent-four: #3b82f6;
+  --accent-four-soft: rgba(59, 130, 246, 0.15);
+  --accent-four-text: #93c5fd;
+
+  --accent-six: #f59e0b;
+  --accent-six-soft: rgba(245, 158, 11, 0.15);
+  --accent-six-text: #fcd34d;
+
+  --accent-wicket: #ef4444;
+  --accent-wicket-soft: rgba(239, 68, 68, 0.15);
+  --accent-wicket-text: #fca5a5;
+
+  --accent-extra: #8b5cf6;
+  --accent-extra-soft: rgba(139, 92, 246, 0.18);
+  --accent-extra-text: #d0c3ff;
+
+  --accent-runs: #14b8a6;
+  --accent-runs-soft: rgba(20, 184, 166, 0.16);
+  --accent-runs-text: #5eead4;
+
+  --rank-gold-bg: rgba(245, 158, 11, 0.22);
+  --rank-gold-fg: #fcd34d;
+  --rank-silver-bg: rgba(148, 163, 184, 0.22);
+  --rank-silver-fg: #e2e8f0;
+  --rank-bronze-bg: rgba(234, 88, 12, 0.24);
+  --rank-bronze-fg: #fdba74;
+
+  --badge-demo-bg: rgba(245, 158, 11, 0.16);
+  --badge-demo-fg: #fbbf24;
+  --badge-hist-bg: rgba(148, 163, 184, 0.18);
+  --badge-hist-fg: #cbd5e1;
+  --badge-test-bg: rgba(226, 232, 240, 0.14);
+  --badge-test-fg: #f1f5f9;
+  --badge-odi-bg: rgba(56, 189, 248, 0.16);
+  --badge-odi-fg: #7dd3fc;
+  --badge-hundred-bg: rgba(168, 85, 247, 0.18);
+  --badge-hundred-fg: #d8b4fe;
+  --evidence-verified-bg: rgba(16, 185, 129, 0.12);
+  --evidence-verified-fg: #34d399;
+  --evidence-calc-bg: rgba(56, 189, 248, 0.12);
+  --evidence-calc-fg: #38bdf8;
+  --evidence-est-bg: rgba(245, 158, 11, 0.12);
+  --evidence-est-fg: #fbbf24;
+  --evidence-tactic-bg: rgba(139, 92, 246, 0.14);
+  --evidence-tactic-fg: #c4b5fd;
+
+  --btn-primary-bg: #00b88a;
+  --btn-primary-fg: #041510;
+
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28);
+  --shadow-card-hover: 0 6px 18px rgba(0, 0, 0, 0.38);
+  --shadow-elevated: 0 16px 40px rgba(0, 0, 0, 0.58);
+  --shadow-focus: 0 0 0 2px #0f1419, 0 0 0 4px #00b88a;
+}
+
+/* Light Mode — Crisp Cricbuzz / Newsprint Daylight */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: #eef1f4;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f5f7f9;
+  --bg-hover: #ebeff3;
+  --bg-subtle: #f2f4f7;
+  --bg-input: #ffffff;
+
+  --bg-topbar: #009270;
+  --border-topbar: rgba(0, 0, 0, 0.1);
+  --fg-topbar: #ffffff;
+  --fg-topbar-muted: rgba(255, 255, 255, 0.88);
+  --bg-ticker: #f5f7f9;
+  --bg-ticker-active: #ffffff;
+  --border-ticker: #dce2e8;
+  --fg-ticker: #111827;
+  --fg-ticker-muted: #5b6778;
+
+  --border-subtle: #dce2e8;
+  --border-strong: #c2cbd5;
+
+  --text-primary: #111827;
+  --text-secondary: #334155;
+  --text-muted: #5b6778;
+
+  --accent-brand: #008566;
+  --accent-brand-hover: #006f55;
+  --accent-brand-soft: rgba(0, 133, 102, 0.09);
+  --accent-brand-text: #006f55;
+
+  --accent-live: #d91c2b;
+  --accent-live-soft: rgba(217, 28, 43, 0.1);
+  --accent-info: #0369a1;
+  --accent-info-soft: rgba(3, 105, 161, 0.1);
+
+  --accent-four: #1d4ed8;
+  --accent-four-soft: #eff6ff;
+  --accent-four-text: #1e40af;
+
+  --accent-six: #d97706;
+  --accent-six-soft: #fff8eb;
+  --accent-six-text: #92400e;
+
+  --accent-wicket: #dc2626;
+  --accent-wicket-soft: #fef2f2;
+  --accent-wicket-text: #b91c1c;
+
+  --accent-extra: #6d28d9;
+  --accent-extra-soft: #f5f3ff;
+  --accent-extra-text: #5b21b6;
+
+  --accent-runs: #0f766e;
+  --accent-runs-soft: #effcf9;
+  --accent-runs-text: #0f5f58;
+
+  --rank-gold-bg: #fef3c7;
+  --rank-gold-fg: #92400e;
+  --rank-silver-bg: #e2e8f0;
+  --rank-silver-fg: #334155;
+  --rank-bronze-bg: #ffedd5;
+  --rank-bronze-fg: #9a3412;
+
+  --badge-demo-bg: #fef3c7;
+  --badge-demo-fg: #92400e;
+  --badge-hist-bg: #e2e8f0;
+  --badge-hist-fg: #334155;
+  --badge-test-bg: #f1f5f9;
+  --badge-test-fg: #1e293b;
+  --badge-odi-bg: #e0f2fe;
+  --badge-odi-fg: #0369a1;
+  --badge-hundred-bg: #f3e8ff;
+  --badge-hundred-fg: #6b21a8;
+  --evidence-verified-bg: #ecfdf5;
+  --evidence-verified-fg: #047857;
+  --evidence-calc-bg: #e0f2fe;
+  --evidence-calc-fg: #0369a1;
+  --evidence-est-bg: #fef3c7;
+  --evidence-est-fg: #92400e;
+  --evidence-tactic-bg: #f5f3ff;
+  --evidence-tactic-fg: #5b21b6;
+
+  --btn-primary-bg: #008566;
+  --btn-primary-fg: #ffffff;
+
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-card-hover: 0 6px 16px rgba(15, 23, 42, 0.1);
+  --shadow-elevated: 0 14px 32px rgba(15, 23, 42, 0.18);
+  --shadow-focus: 0 0 0 2px #ffffff, 0 0 0 4px #008566;
+}
+
+:root {
+  --radius-lg: 16px;
+  --radius-md: 10px;
+  --max-content-width: 1190px;
+}
+:root[data-theme="light"] {
+  --bg-canvas: #f2f6fa;
+  --bg-surface: #fff;
+  --bg-elevated: #f8fbff;
+  --bg-topbar: #fff;
+  --fg-topbar: #112640;
+  --fg-topbar-muted: #4a6179;
+  --border-topbar: #dfe7f0;
+  --border-subtle: #dce5ef;
+  --text-primary: #10223d;
+  --text-muted: #516884;
+  --accent-brand: #1463d8;
+  --accent-brand-text: #125bc6;
+  --accent-brand-hover: #104caf;
+  --accent-brand-soft: #eaf3ff;
+  --btn-primary-bg: #145fd3;
+  --shadow-card: 0 4px 14px rgb(28 55 90 / 5%);
+}
+:root[data-theme="dark"] {
+  --bg-canvas: #0c1423;
+  --bg-surface: #142035;
+  --bg-topbar: #111d30;
+  --bg-subtle: #192943;
+  --bg-elevated: #1b2b43;
+  --border-subtle: #2b3e59;
+  --accent-brand: #71b2ff;
+  --accent-brand-text: #93c5ff;
+  --accent-brand-soft: #20395a;
+  --btn-primary-bg: #2467cd;
+  --btn-primary-fg: #fff;
+}

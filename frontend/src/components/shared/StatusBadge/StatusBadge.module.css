@@ -1,0 +1,51 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  font-size: var(--size-badge);
+  font-weight: var(--weight-heading);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.compact {
+  font-size: var(--size-badge);
+  padding: 2px 6px;
+  letter-spacing: 0.025em;
+}
+
+.live {
+  background: var(--accent-live);
+  color: #ffffff;
+}
+
+.upcoming {
+  background: var(--accent-info-soft);
+  color: var(--accent-info);
+}
+
+.done {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: pulse 1.6s infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}

@@ -1,0 +1,132 @@
+.root {
+  position: relative;
+  display: inline-block;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--size-caption);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color 0.12s ease,
+    background-color 0.12s ease;
+}
+
+.trigger:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.triggerTopbar {
+  border-color: var(--border-topbar);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--fg-topbar);
+  padding: 5px 9px;
+  font-size: var(--size-caption);
+}
+
+.triggerTopbar:hover {
+  border-color: var(--accent-brand);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.triggerTopbar .icon {
+  color: var(--fg-topbar-muted);
+}
+
+.label {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chevron {
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 500;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 16px));
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-elevated);
+}
+
+@media (max-width: 640px) {
+  .triggerTopbar {
+    padding: 4px 7px;
+    gap: 4px;
+    font-size: var(--size-badge);
+  }
+  .triggerTopbar .label {
+    max-width: 58px;
+  }
+}
+
+.alignRight {
+  right: 0;
+}
+
+.alignLeft {
+  left: 0;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--size-caption);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.optionActive,
+.option:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.optionSelected {
+  background: var(--accent-brand-soft);
+  color: var(--accent-brand-text);
+  font-weight: var(--weight-medium);
+}
+
+.check {
+  flex-shrink: 0;
+}
