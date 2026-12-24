@@ -19,11 +19,6 @@ export function MatchCharts({ scorecard, oversPerInnings = 20 }: MatchChartsProp
   }
 
   const activeInn = inningsList[inningsList.length - 1];
-  const inn1 = inningsList.find((i) => i.innings_number === 1);
-  const inn2 = inningsList.find((i) => i.innings_number === 2);
-
-  const m1 = inn1 ? getTeamMeta(inn1.batting_team) : null;
-  const m2 = inn2 ? getTeamMeta(inn2.batting_team) : null;
 
   // Manhattan geometry
   const maxOverRuns = Math.max(
@@ -96,18 +91,15 @@ export function MatchCharts({ scorecard, oversPerInnings = 20 }: MatchChartsProp
         </div>
 
         <div className={styles.legend}>
-          {inn1 && m1 && (
-            <span className={styles.legendItem}>
-              <span className={styles.swatch} style={{ backgroundColor: m1.color }} />
-              {m1.code}
-            </span>
-          )}
-          {inn2 && m2 && (
-            <span className={styles.legendItem}>
-              <span className={styles.swatch} style={{ backgroundColor: m2.color }} />
-              {m2.code}
-            </span>
-          )}
+          {inningsList.map((inn) => {
+            const meta = getTeamMeta(inn.batting_team);
+            return (
+              <span key={inn.innings_number} className={styles.legendItem}>
+                <span className={styles.swatch} style={{ backgroundColor: meta.color }} />
+                {meta.code} {inningsList.length > 2 ? `(${inn.innings_number})` : ""}
+              </span>
+            );
+          })}
           <span className={styles.legendItem}>
             <span className={styles.wicketDot} /> Wkt
           </span>
@@ -136,10 +128,19 @@ export function MatchCharts({ scorecard, oversPerInnings = 20 }: MatchChartsProp
 
             {Array.from({ length: totalOversX }, (_, idx) => {
               const ov = idx + 1;
-              const o1 = inn1?.overs_series?.find((o) => o.over === ov);
-              const o2 = inn2?.overs_series?.find((o) => o.over === ov);
+              const bars = inningsList
+                .map((inn) => ({
+                  inn,
+                  meta: getTeamMeta(inn.batting_team),
+                  data: inn.overs_series?.find((o) => o.over === ov),
+                }))
+                .filter((x) => Boolean(x.data));
               const groupW = plotW / totalOversX;
-              const barW = o2 ? Math.max(4, groupW * 0.36) : Math.max(6, groupW * 0.58);
+              const count = Math.max(1, inningsList.length);
+              const barW =
+                count > 1
+                  ? Math.max(3, (groupW * 0.72) / count)
+                  : Math.max(6, groupW * 0.58);
               const gx = padL + idx * groupW + groupW * 0.14;
 
               return (
@@ -148,47 +149,32 @@ export function MatchCharts({ scorecard, oversPerInnings = 20 }: MatchChartsProp
                   onMouseEnter={() => setHoveredOver(ov)}
                   onMouseLeave={() => setHoveredOver(null)}
                 >
-                  {o1 && m1 && (
-                    <>
-                      <rect
-                        x={gx}
-                        y={padT + plotH - (o1.runs / maxOverRuns) * plotH}
-                        width={barW}
-                        height={Math.max(2, (o1.runs / maxOverRuns) * plotH)}
-                        rx={2}
-                        fill={m1.color}
-                        opacity={inn2 ? 0.55 : 0.92}
-                      />
-                      {o1.wickets > 0 && (
-                        <circle
-                          cx={gx + barW / 2}
-                          cy={padT + plotH - (o1.runs / maxOverRuns) * plotH - 6}
-                          r={3.5}
-                          fill="var(--accent-wicket)"
+                  {bars.map(({ inn, meta, data }, bIdx) => {
+                    const bx = gx + bIdx * (barW + 2);
+                    const bh = Math.max(2, (data!.runs / maxOverRuns) * plotH);
+                    const by = padT + plotH - bh;
+                    return (
+                      <g key={inn.innings_number}>
+                        <rect
+                          x={bx}
+                          y={by}
+                          width={barW}
+                          height={bh}
+                          rx={2}
+                          fill={meta.color}
+                          opacity={bIdx < bars.length - 1 ? 0.6 : 0.94}
                         />
-                      )}
-                    </>
-                  )}
-                  {o2 && m2 && (
-                    <>
-                      <rect
-                        x={gx + barW + 2}
-                        y={padT + plotH - (o2.runs / maxOverRuns) * plotH}
-                        width={barW}
-                        height={Math.max(2, (o2.runs / maxOverRuns) * plotH)}
-                        rx={2}
-                        fill={m2.color}
-                      />
-                      {o2.wickets > 0 && (
-                        <circle
-                          cx={gx + barW + 2 + barW / 2}
-                          cy={padT + plotH - (o2.runs / maxOverRuns) * plotH - 6}
-                          r={3.5}
-                          fill="var(--accent-wicket)"
-                        />
-                      )}
-                    </>
-                  )}
+                        {data!.wickets > 0 && (
+                          <circle
+                            cx={bx + barW / 2}
+                            cy={by - 6}
+                            r={3.5}
+                            fill="var(--accent-wicket)"
+                          />
+                        )}
+                      </g>
+                    );
+                  })}
                   {(ov === 1 || ov % 5 === 0 || ov === totalOversX) && (
                     <text
                       x={padL + (idx + 0.5) * groupW}
@@ -247,57 +233,43 @@ export function MatchCharts({ scorecard, oversPerInnings = 20 }: MatchChartsProp
                 </g>
               );
             })()}
-            {inn1 && m1 && (
-              <>
-                <path
-                  d={toWormPath(inn1.overs_series ?? [])}
-                  fill="none"
-                  stroke={m1.color}
-                  strokeWidth={2.5}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                />
-                {(inn1.overs_series ?? [])
-                  .filter((o) => o.wickets > 0)
-                  .map((o) => (
-                    <circle
-                      key={`w1-${o.over}`}
-                      cx={padL + (o.over / totalOversX) * plotW}
-                      cy={padT + plotH - (o.cumulative_runs / maxCumRuns) * plotH}
-                      r={4}
-                      fill="var(--accent-wicket)"
-                      stroke="var(--bg-surface)"
-                      strokeWidth={1.5}
-                    />
-                  ))}
-              </>
-            )}
-            {inn2 && m2 && (
-              <>
-                <path
-                  d={toWormPath(inn2.overs_series ?? [])}
-                  fill="none"
-                  stroke={m2.color}
-                  strokeWidth={2.5}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                />
-                {(inn2.overs_series ?? [])
-                  .filter((o) => o.wickets > 0)
-                  .map((o) => (
-                    <circle
-                      key={`w2-${o.over}`}
-                      cx={padL + (o.over / totalOversX) * plotW}
-                      cy={padT + plotH - (o.cumulative_runs / maxCumRuns) * plotH}
-                      r={4}
-                      fill="var(--accent-wicket)"
-                      stroke="var(--bg-surface)"
-                      strokeWidth={1.5}
-                    />
-                  ))}
-              </>
-            )}
-            {[0, 5, 10, 15, totalOversX].map((ov) => (
+            {inningsList.map((inn) => {
+              const meta = getTeamMeta(inn.batting_team);
+              return (
+                <g key={inn.innings_number}>
+                  <path
+                    d={toWormPath(inn.overs_series ?? [])}
+                    fill="none"
+                    stroke={meta.color}
+                    strokeWidth={2.5}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                  />
+                  {(inn.overs_series ?? [])
+                    .filter((o) => o.wickets > 0)
+                    .map((o) => (
+                      <circle
+                        key={`w-${inn.innings_number}-${o.over}`}
+                        cx={padL + (o.over / totalOversX) * plotW}
+                        cy={padT + plotH - (o.cumulative_runs / maxCumRuns) * plotH}
+                        r={4}
+                        fill="var(--accent-wicket)"
+                        stroke="var(--bg-surface)"
+                        strokeWidth={1.5}
+                      />
+                    ))}
+                </g>
+              );
+            })}
+            {Array.from(
+              new Set([
+                0,
+                Math.round(totalOversX * 0.25),
+                Math.round(totalOversX * 0.5),
+                Math.round(totalOversX * 0.75),
+                totalOversX,
+              ]),
+            ).map((ov) => (
               <text
                 key={ov}
                 x={padL + (ov / totalOversX) * plotW}

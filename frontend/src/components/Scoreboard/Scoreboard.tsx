@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, BellOff, Check, ChevronDown, CloudRain, Share2, Star, Zap } from "lucide-react";
 import { usePreferences } from "../../features/prefs/PreferencesContext";
 import { DataSourceBadge, StatusBadge, TeamBadge } from "../shared";
@@ -41,6 +41,13 @@ export function Scoreboard({
   const { t } = usePreferences();
   const [copyError, setCopyError] = useState(false);
   const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
 
   if (!match) {
     return (
@@ -155,7 +162,8 @@ export function Scoreboard({
       await navigator.clipboard.writeText(line);
       onNotice?.("Score copied to clipboard");
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setCopyError(true);
     }
@@ -385,9 +393,15 @@ export function Scoreboard({
               </div>
             ) : null}
             <div className={styles.kpi}>
-              <span className={styles.kpiLabel}>OV</span>
+              <span className={styles.kpiLabel}>
+                {match.format === "HUNDRED" ? "BALLS" : "OV"}
+              </span>
               <span className={styles.kpiVal}>
-                {score.overs}/{match.overs_per_innings}
+                {match.format === "HUNDRED"
+                  ? `${score.legal_balls}/100`
+                  : match.overs_per_innings > 0
+                    ? `${score.overs}/${match.overs_per_innings}`
+                    : score.overs}
               </span>
             </div>
           </div>

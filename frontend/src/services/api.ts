@@ -34,6 +34,11 @@ export class ApiError extends Error {
   }
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
+}
+
 export function getWebSocketUrl(matchId: string, since?: number): string {
   const base =
     WS_BASE ||
@@ -72,6 +77,9 @@ async function request<T>(
       }
     } catch {
       // ignore non-JSON errors
+    }
+    if (resp.status === 401 && token) {
+      unauthorizedHandler?.();
     }
     throw new ApiError(resp.status, detail);
   }

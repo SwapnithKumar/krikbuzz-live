@@ -50,6 +50,28 @@ export function PlayersDirectory({
     });
   }, [listQuery.data, query, roleFilter]);
 
+  if (selectedId && detailQuery.isLoading) {
+    return (
+      <section className={styles.page} aria-label="Player profile">
+        <button type="button" className={styles.backBtn} onClick={() => setSelectedId(null)}>
+          <ArrowLeft size={14} aria-hidden="true" /> All Players
+        </button>
+        <p>Loading player profile…</p>
+      </section>
+    );
+  }
+
+  if (selectedId && detailQuery.isError) {
+    return (
+      <section className={styles.page} aria-label="Player profile">
+        <button type="button" className={styles.backBtn} onClick={() => setSelectedId(null)}>
+          <ArrowLeft size={14} aria-hidden="true" /> All Players
+        </button>
+        <p role="alert">Unable to load player profile right now.</p>
+      </section>
+    );
+  }
+
   if (selectedId && detailQuery.data) {
     const p = detailQuery.data;
     const isFav = favoritePlayers.includes(p.id);

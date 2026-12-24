@@ -59,10 +59,10 @@ export function useMatchStream(options: UseMatchStreamOptions) {
 
       socket.onopen = () => {
         if (reconnectTimer !== null) {
-        window.clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-      if (!active) return;
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        if (!active) return;
         retryAttempt = 0;
         setStatus("live");
         pingTimer = window.setInterval(() => {
@@ -74,10 +74,10 @@ export function useMatchStream(options: UseMatchStreamOptions) {
 
       socket.onmessage = (event) => {
         if (reconnectTimer !== null) {
-        window.clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-      if (!active) return;
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        if (!active) return;
         let data: Record<string, unknown>;
         try {
           data = JSON.parse(event.data);
@@ -110,10 +110,10 @@ export function useMatchStream(options: UseMatchStreamOptions) {
               .getBalls(matchId, prevSeq)
               .then((res) => {
                 if (reconnectTimer !== null) {
-        window.clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-      if (!active) return;
+                  window.clearTimeout(reconnectTimer);
+                  reconnectTimer = null;
+                }
+                if (!active) return;
                 for (const missed of res.balls) {
                   if (!seenSeqsRef.current.has(missed.seq)) {
                     seenSeqsRef.current.add(missed.seq);
@@ -146,10 +146,10 @@ export function useMatchStream(options: UseMatchStreamOptions) {
           pingTimer = null;
         }
         if (reconnectTimer !== null) {
-        window.clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-      if (!active) return;
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        if (!active) return;
         setStatus(navigator.onLine ? "reconnecting" : "offline");
         const delay = Math.min(8000, 600 * Math.pow(1.6, retryAttempt));
         retryAttempt += 1;

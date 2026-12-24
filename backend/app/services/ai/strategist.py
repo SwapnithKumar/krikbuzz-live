@@ -9,12 +9,15 @@ Every insight strictly separates:
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.db.session import session_scope
 from app.models import Match
+from app.services.ai.ask_match import is_numerically_grounded
 from app.services.ai.provider import LLMClient
 from app.services.analytics import compute_match_analytics
 from app.services.formats import get_format_config
@@ -22,15 +25,9 @@ from app.services.match_engine import compute_scorecard, get_active_innings
 from app.services.scoring import calculate_required_run_rate, calculate_run_rate, format_overs
 
 
-async def generate_match_strategy(
-    db: Session,
-    match: Match,
-    llm: LLMClient,
-    *,
-    question: str | None = None,
-    language: str = "en",
+def _build_strategist_prep(
+    db: Session, match: Match, question: str | None
 ) -> dict[str, Any]:
-    """Generate structured strategic intelligence for a match with full evidence typing."""
     cfg = get_format_config(match.format, match.format_config, match.overs_per_innings)
     bpo = cfg.balls_per_over
     innings = get_active_innings(db, match)
@@ -66,9 +63,7 @@ async def generate_match_strategy(
             f"Top active-innings batter: {top_bat['name']} — {top_bat['runs']} ({top_bat['balls']} balls, SR {top_bat['strike_rate']})."
         )
     if active_card and active_card.get("bowling"):
-        top_bowl = max(
-            active_card["bowling"], key=lambda x: (x["wickets"], -x["runs_conceded"])
-        )
+        top_bowl = max(active_card["bowling"], key=lambda x: (x["wickets"], -x["runs_conceded"]))
         verified_stats.append(
             f"Leading active-innings bowler: {top_bowl['name']} — {top_bowl['wickets']}/{top_bowl['runs_conceded']} in {top_bowl['overs']} (Econ {top_bowl['economy']})."
         )
@@ -137,19 +132,60 @@ async def generate_match_strategy(
             "Use the best economical bowler against the highest-strike-rate batter to disrupt boundary rhythm."
         )
 
-    provider = "deterministic"
     headline = f"{match.format} Strategic Briefing — {innings.batting_team} ({innings.total_runs}/{innings.wickets})"
+    context = {
+        "match": match.name,
+        "format": match.format,
+        "question": question,
+        "verified_stats": verified_stats,
+        "calculated_insights": calculated_insights,
+        "model_estimates": model_estimates,
+    }
+    return {
+        "match_id": match.id,
+        "format": match.format,
+        "data_source": match.data_source,
+        "headline": headline,
+        "verified_stats": verified_stats,
+        "calculated_insights": calculated_insights,
+        "model_estimates": model_estimates,
+        "tactical_suggestions": tactical_suggestions,
+        "context": context,
+    }
+
+
+def _load_strategist_prep_scoped(match_id: str, question: str | None) -> dict[str, Any]:
+    with session_scope() as scoped_db:
+        m = scoped_db.get(Match, match_id)
+        if m is None:
+            raise ValueError(f"Match '{match_id}' not found")
+        return _build_strategist_prep(scoped_db, m, question)
+
+
+async def generate_match_strategy(
+    db: Session | None,
+    match: Match,
+    llm: LLMClient,
+    *,
+    question: str | None = None,
+    language: str = "en",
+) -> dict[str, Any]:
+    """Generate structured strategic intelligence for a match with full evidence typing."""
+    if db is not None:
+        prep = _build_strategist_prep(db, match, question)
+    else:
+        prep = await asyncio.to_thread(_load_strategist_prep_scoped, match.id, question)
+
+    verified_stats = prep["verified_stats"]
+    calculated_insights = prep["calculated_insights"]
+    model_estimates = prep["model_estimates"]
+    tactical_suggestions = prep["tactical_suggestions"]
+    headline = prep["headline"]
+    context = prep["context"]
+    provider = "deterministic"
     direct_answer = None
 
     if llm.is_configured:
-        context = {
-            "match": match.name,
-            "format": match.format,
-            "question": question,
-            "verified_stats": verified_stats,
-            "calculated_insights": calculated_insights,
-            "model_estimates": model_estimates,
-        }
         prompt = (
             "You are an AI Cricket Strategist. Based STRICTLY on the verified JSON context, "
             "provide a concise tactical briefing. Never fabricate numbers or present estimates as guarantees.\n"
@@ -164,19 +200,36 @@ async def generate_match_strategy(
             max_output_tokens=260,
         )
         if parsed and isinstance(parsed.get("tactical_suggestions"), list):
-            sugs = [str(s).strip() for s in parsed["tactical_suggestions"] if str(s).strip()]
+            used_llm = False
+            sugs = [
+                str(s).strip()
+                for s in parsed["tactical_suggestions"]
+                if str(s).strip() and is_numerically_grounded(str(s), context)
+            ]
             if sugs:
                 tactical_suggestions = sugs[:3]
-            if isinstance(parsed.get("headline"), str) and parsed["headline"].strip():
+                used_llm = True
+            if (
+                isinstance(parsed.get("headline"), str)
+                and parsed["headline"].strip()
+                and is_numerically_grounded(parsed["headline"], context)
+            ):
                 headline = parsed["headline"].strip()
-            if isinstance(parsed.get("direct_answer"), str) and parsed["direct_answer"].strip():
+                used_llm = True
+            if (
+                isinstance(parsed.get("direct_answer"), str)
+                and parsed["direct_answer"].strip()
+                and is_numerically_grounded(parsed["direct_answer"], context)
+            ):
                 direct_answer = parsed["direct_answer"].strip()
-            provider = llm.provider_label
+                used_llm = True
+            if used_llm:
+                provider = llm.provider_label
 
     return {
-        "match_id": match.id,
-        "format": match.format,
-        "data_source": match.data_source,
+        "match_id": prep["match_id"],
+        "format": prep["format"],
+        "data_source": prep["data_source"],
         "provider": provider,
         "headline": headline,
         "direct_answer": direct_answer,

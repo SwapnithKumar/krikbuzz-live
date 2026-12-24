@@ -52,6 +52,8 @@ class LLMClient(Protocol):
         timeout: float | None = None,
     ) -> dict[str, Any] | None: ...
 
+    async def aclose(self) -> None: ...
+
 
 class JsonGeneration:
     """Parse structured output consistently across chat providers."""
@@ -144,6 +146,12 @@ class OllamaClient(JsonGeneration):
                 max_output_tokens=max_output_tokens, timeout=timeout, json_mode=json_mode,
             )
         return None
+
+    async def aclose(self) -> None:
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+        if self.fallback is not None:
+            await self.fallback.aclose()
 
 
 class GroqClient(JsonGeneration):
@@ -242,6 +250,10 @@ class GroqClient(JsonGeneration):
             )
             return None
 
+    async def aclose(self) -> None:
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+
 class NoOpLLMClient:
     """Explicitly disables remote LLM calls and always triggers deterministic fallbacks."""
 
@@ -259,6 +271,9 @@ class NoOpLLMClient:
         return None
 
     async def generate_json(self, *_args: Any, **_kwargs: Any) -> dict[str, Any] | None:
+        return None
+
+    async def aclose(self) -> None:
         return None
 
 

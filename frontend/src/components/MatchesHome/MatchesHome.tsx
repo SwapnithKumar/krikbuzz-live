@@ -50,7 +50,14 @@ export function MatchesHome({
     const q = query.trim().toLowerCase();
     return matches.filter((m) => {
       if (filter !== "all" && m.status !== filter) return false;
-      if (formatFilter !== "ALL" && (m.format ?? "T20") !== formatFilter) return false;
+      if (formatFilter !== "ALL") {
+        const fmt = m.format ?? "T20";
+        if (formatFilter === "TEST") {
+          if (fmt !== "TEST" && fmt !== "FIRST_CLASS") return false;
+        } else if (fmt !== formatFilter) {
+          return false;
+        }
+      }
       if (!q) return true;
       return (
         m.name.toLowerCase().includes(q) ||

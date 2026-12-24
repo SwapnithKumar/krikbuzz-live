@@ -14,12 +14,14 @@ htmlcov/
 *.db
 *.sqlite
 *.sqlite3
+*.egg-info/
 
 # Node / Frontend
 node_modules/
 frontend/dist/
 frontend/coverage/
 frontend/.vite/
+frontend/tsconfig.tsbuildinfo
 playwright-report/
 test-results/
 

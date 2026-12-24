@@ -31,6 +31,28 @@ export function TeamsDirectory({
     enabled: Boolean(selectedTeamId),
   });
 
+  if (selectedTeamId && detailQuery.isLoading) {
+    return (
+      <section className={styles.page} aria-label="Team profile">
+        <button type="button" className={styles.backBtn} onClick={() => setSelectedTeamId(null)}>
+          <ArrowLeft size={14} aria-hidden="true" /> All Teams
+        </button>
+        <p>Loading team profile…</p>
+      </section>
+    );
+  }
+
+  if (selectedTeamId && detailQuery.isError) {
+    return (
+      <section className={styles.page} aria-label="Team profile">
+        <button type="button" className={styles.backBtn} onClick={() => setSelectedTeamId(null)}>
+          <ArrowLeft size={14} aria-hidden="true" /> All Teams
+        </button>
+        <p role="alert">Unable to load team profile right now.</p>
+      </section>
+    );
+  }
+
   if (selectedTeamId && detailQuery.data) {
     const t = detailQuery.data;
     const isFav = favoriteTeams.includes(t.name);

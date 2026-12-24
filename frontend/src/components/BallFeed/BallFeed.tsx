@@ -8,6 +8,7 @@ export interface BallFeedProps {
   balls: BallEvent[];
   commentaryBySeq: Record<number, { text: string; provider: string }>;
   inningsSummary: InningsSummaryEvent | null;
+  ballsPerOver?: number;
 }
 
 type EventFilter = "all" | "wickets" | "boundaries" | "sixes" | "fours";
@@ -41,12 +42,18 @@ function formatInstantCommentary(ball: BallEvent): string {
   return `${overBall} ${ball.batter_runs} run${ball.batter_runs === 1 ? "" : "s"} — ${ball.striker} off ${ball.bowler}. ${score}.`;
 }
 
-export function BallFeed({ balls, commentaryBySeq, inningsSummary }: BallFeedProps) {
+export function BallFeed({
+  balls,
+  commentaryBySeq,
+  inningsSummary,
+  ballsPerOver = 6,
+}: BallFeedProps) {
   const { t } = usePreferences();
-  const [innFilter, setInnFilter] = useState<"all" | 1 | 2>("all");
+  const [innFilter, setInnFilter] = useState<"all" | number>("all");
   const [eventFilter, setEventFilter] = useState<EventFilter>("all");
 
-  const hasBothInnings = balls.some((b) => b.innings === 1) && balls.some((b) => b.innings === 2);
+  const presentInnings = Array.from(new Set(balls.map((b) => b.innings))).sort((a, b) => a - b);
+  const hasMultipleInnings = presentInnings.length > 1;
 
   const byInnings = innFilter === "all" ? balls : balls.filter((b) => b.innings === innFilter);
   const filteredBalls = byInnings.filter((b) => {
@@ -110,13 +117,24 @@ export function BallFeed({ balls, commentaryBySeq, inningsSummary }: BallFeedPro
       </div>
       {balls.length > 0 && (
         <div className={styles.filterToolbar}>
-          {hasBothInnings && (
+          {hasMultipleInnings && (
             <div className={styles.innFilterBar} role="tablist" aria-label="Filter by innings">
               {(
                 [
                   ["all", "All"],
-                  [1, "1st Inn"],
-                  [2, "2nd Inn"],
+                  ...presentInnings.map(
+                    (num) =>
+                      [
+                        num,
+                        num === 1
+                          ? "1st Inn"
+                          : num === 2
+                            ? "2nd Inn"
+                            : num === 3
+                              ? "3rd Inn"
+                              : `${num}th Inn`,
+                      ] as const,
+                  ),
                 ] as const
               ).map(([val, label]) => (
                 <button
@@ -174,7 +192,8 @@ export function BallFeed({ balls, commentaryBySeq, inningsSummary }: BallFeedPro
               (ball.commentary
                 ? { text: ball.commentary, provider: ball.commentary_provider ?? "deterministic" }
                 : { text: formatInstantCommentary(ball), provider: "instant" });
-            const isOverEnd = eventFilter === "all" && ball.is_legal && ball.ball === 6;
+            const isOverEnd =
+              eventFilter === "all" && ball.is_legal && ball.ball === ballsPerOver;
             const overKey = `${ball.cycle}-${ball.innings}-${ball.over}`;
 
             return (

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.db.session import get_engine, session_scope
 from app.models import Ball, Match
 from app.services.ai.provider import LLMClient
 from app.services.ai.text_to_sql import (
@@ -16,6 +18,7 @@ from app.services.ai.text_to_sql import (
     execute_readonly_sql,
     validate_safe_select_sql,
 )
+from app.services.formats import get_format_config
 from app.services.match_engine import (
     compute_scorecard,
     get_active_innings,
@@ -275,16 +278,22 @@ def is_numerically_grounded(answer: str, facts: Any) -> bool:
 
 
 def _retrieve_facts(db: Session, match: Match, intent: str) -> tuple[dict[str, Any], str, bool]:
+    cfg = get_format_config(match.format, match.format_config, match.overs_per_innings)
     innings = get_active_innings(db, match)
     card = compute_scorecard(db, match.id, cycle=match.current_cycle)
     active_card = next(
         (c for c in card["innings"] if c["innings_number"] == match.current_innings),
         card["innings"][-1] if card["innings"] else None,
     )
-    rr = calculate_run_rate(innings.total_runs, innings.legal_balls)
-    overs_str = format_overs(innings.legal_balls)
+    rr = calculate_run_rate(innings.total_runs, innings.legal_balls, cfg.balls_per_over)
+    overs_str = format_overs(innings.legal_balls, cfg.balls_per_over)
     runs_req, req_rr = calculate_required_run_rate(
-        innings.target, innings.total_runs, innings.legal_balls, match.overs_per_innings
+        innings.target,
+        innings.total_runs,
+        innings.legal_balls,
+        match.overs_per_innings,
+        balls_per_over=cfg.balls_per_over,
+        max_legal_balls=innings.max_balls or cfg.effective_max_legal_balls,
     )
 
     if intent == "unsupported":
@@ -413,7 +422,8 @@ def _retrieve_facts(db: Session, match: Match, intent: str) -> tuple[dict[str, A
                 "Runs required cannot be calculated yet because the first innings is still underway.",
                 False,
             )
-        balls_rem = max(0, match.overs_per_innings * 6 - innings.legal_balls)
+        max_balls = innings.max_balls or cfg.effective_max_legal_balls
+        balls_rem = max(0, max_balls - innings.legal_balls) if max_balls is not None else None
         facts = {
             "batting_team": innings.batting_team,
             "target": innings.target,
@@ -591,12 +601,19 @@ def _retrieve_facts(db: Session, match: Match, intent: str) -> tuple[dict[str, A
         )
 
     if intent == "powerplay_score":
+        pp_end = (
+            max(r.end_over for r in cfg.powerplay_rules)
+            if cfg.powerplay_rules
+            else (0 if cfg.is_multi_day else 6)
+        )
+        if pp_end <= 0:
+            return {}, "Powerplay overs do not apply to this format.", False
         pp_balls = db.scalars(
             select(Ball).where(
                 Ball.match_id == match.id,
                 Ball.cycle == match.current_cycle,
                 Ball.innings_number == match.current_innings,
-                Ball.over_number <= 6,
+                Ball.over_number <= pp_end,
             )
         ).all()
         if not pp_balls:
@@ -604,7 +621,7 @@ def _retrieve_facts(db: Session, match: Match, intent: str) -> tuple[dict[str, A
         pp_runs = sum(b.total_runs for b in pp_balls)
         pp_wkts = sum(1 for b in pp_balls if b.wicket)
         pp_legal = sum(1 for b in pp_balls if b.is_legal)
-        pp_ov = format_overs(pp_legal)
+        pp_ov = format_overs(pp_legal, cfg.balls_per_over)
         facts = {
             "innings": innings.innings_number,
             "batting_team": innings.batting_team,
@@ -614,7 +631,7 @@ def _retrieve_facts(db: Session, match: Match, intent: str) -> tuple[dict[str, A
         }
         return (
             facts,
-            f"In the powerplay (overs 1–6), {innings.batting_team} scored {pp_runs}/{pp_wkts} in {pp_ov} overs.",
+            f"In the powerplay (overs 1–{pp_end}), {innings.batting_team} scored {pp_runs}/{pp_wkts} in {pp_ov} overs.",
             True,
         )
 
@@ -652,12 +669,12 @@ def _retrieve_facts(db: Session, match: Match, intent: str) -> tuple[dict[str, A
 
 
 async def _try_llm_text_to_sql(
-    db: Session, match: Match, question: str, llm: LLMClient, language: str
+    db: Session | None, match: Match, question: str, llm: LLMClient, language: str
 ) -> dict[str, Any] | None:
     """Safely generate, validate, execute read-only SQL, and narrate verified rows in user language."""
     if not llm.is_configured:
         return None
-    engine = db.get_bind()
+    engine = db.get_bind() if db is not None else get_engine()
     if engine is None:
         return None
 
@@ -685,7 +702,10 @@ async def _try_llm_text_to_sql(
         return None
 
     try:
-        rows = execute_readonly_sql(engine, safe_sql)
+        if db is not None:
+            rows = execute_readonly_sql(engine, safe_sql)
+        else:
+            rows = await asyncio.to_thread(execute_readonly_sql, engine, safe_sql)
     except Exception:
         return None
 
@@ -727,13 +747,24 @@ async def _try_llm_text_to_sql(
     }
 
 
+def _retrieve_facts_scoped(match_id: str, intent: str) -> tuple[dict[str, Any], str, bool]:
+    with session_scope() as scoped_db:
+        m = scoped_db.get(Match, match_id)
+        if m is None:
+            raise ValueError(f"Match '{match_id}' not found")
+        return _retrieve_facts(scoped_db, m, intent)
+
+
 async def answer_match_question(
-    db: Session, match: Match, question: str, gemini: LLMClient, language: str = "en"
+    db: Session | None, match: Match, question: str, gemini: LLMClient, language: str = "en"
 ) -> dict[str, Any]:
     """Answer using safe LLM Text-to-SQL for open queries + verified fast-path intents, in user language."""
     q_lower = question.lower().strip()
     if any(kw in q_lower for kw in _EXTERNAL_UNSUPPORTED_KEYWORDS):
-        _, refusal, _ = _retrieve_facts(db, match, "unsupported")
+        if db is not None:
+            _, refusal, _ = _retrieve_facts(db, match, "unsupported")
+        else:
+            _, refusal, _ = await asyncio.to_thread(_retrieve_facts_scoped, match.id, "unsupported")
         return {
             "answer": refusal,
             "intent": "unsupported",
@@ -752,7 +783,12 @@ async def answer_match_question(
         if sql_result is not None:
             return sql_result
 
-    facts, fallback_answer, answerable = _retrieve_facts(db, match, intent)
+    if db is not None:
+        facts, fallback_answer, answerable = _retrieve_facts(db, match, intent)
+    else:
+        facts, fallback_answer, answerable = await asyncio.to_thread(
+            _retrieve_facts_scoped, match.id, intent
+        )
 
     if not answerable or not gemini.is_configured:
         return {

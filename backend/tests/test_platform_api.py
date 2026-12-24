@@ -28,7 +28,17 @@ def test_formats_and_providers_endpoints(platform_client: TestClient):
     r_fmt = platform_client.get("/api/formats")
     assert r_fmt.status_code == 200
     keys = {f["format_type"] for f in r_fmt.json()["formats"]}
-    assert {"TEST", "ODI", "T20", "T10", "HUNDRED", "FIRST_CLASS", "LIST_A", "WOMENS_T20", "YOUTH_T20"}.issubset(keys)
+    assert {
+        "TEST",
+        "ODI",
+        "T20",
+        "T10",
+        "HUNDRED",
+        "FIRST_CLASS",
+        "LIST_A",
+        "WOMENS_T20",
+        "YOUTH_T20",
+    }.issubset(keys)
 
     r_prov = platform_client.get("/api/providers/status")
     assert r_prov.status_code == 200
@@ -157,3 +167,142 @@ def test_advanced_predictions_and_preferences_auth(platform_client: TestClient):
 
     # Unauthenticated preference read rejected
     assert platform_client.get("/api/me/preferences").status_code == 401
+
+
+def test_market_prediction_validation_and_settlement(platform_client):
+    signup = platform_client.post(
+        "/api/auth/signup",
+        json={
+            "name": "Market Tester",
+            "email": "market_tester@example.com",
+            "password": "Password123!",
+        },
+    )
+    assert signup.status_code == 201
+    fan_headers = {"Authorization": f"Bearer {signup.json()['token']}"}
+
+    # Invalid option rejected
+    bad = platform_client.post(
+        "/api/matches/demo/predictions/markets",
+        headers=fan_headers,
+        json={"market_type": "next_boundary", "selection": "BOGUS", "innings": 1},
+    )
+    assert bad.status_code == 422
+
+    # Valid live-event predictions
+    b_pred = platform_client.post(
+        "/api/matches/demo/predictions/markets",
+        headers=fan_headers,
+        json={"market_type": "next_boundary", "selection": "FOUR (4)", "innings": 1},
+    )
+    assert b_pred.status_code == 201
+
+    w_pred = platform_client.post(
+        "/api/matches/demo/predictions/markets",
+        headers=fan_headers,
+        json={"market_type": "next_wicket", "selection": "Yes (≤ 2 overs)", "innings": 1},
+    )
+    assert w_pred.status_code == 201
+
+    # Admin simulates a FOUR and a WICKET -> both markets settle automatically
+    admin_login = platform_client.post(
+        "/api/auth/login",
+        json={"email": "admin@krikbuzz.live", "password": "AdminStrongPassword123!"},
+    )
+    assert admin_login.status_code == 200
+    admin_headers = {"Authorization": f"Bearer {admin_login.json()['token']}"}
+
+    sim_four = platform_client.post(
+        "/api/matches/demo/simulate",
+        headers=admin_headers,
+        json={"batter_runs": 4, "count": 1},
+    )
+    assert sim_four.status_code == 200
+
+    sim_wkt = platform_client.post(
+        "/api/matches/demo/simulate",
+        headers=admin_headers,
+        json={"wicket": True, "wicket_type": "caught", "count": 1},
+    )
+    assert sim_wkt.status_code == 200
+
+    mine = platform_client.get("/api/matches/demo/predictions/markets/me", headers=fan_headers)
+    assert mine.status_code == 200
+    by_type = {p["market_type"]: p for p in mine.json()["predictions"]}
+    assert by_type["next_boundary"]["status"] == "scored"
+    assert by_type["next_boundary"]["actual_outcome"] == "FOUR (4)"
+    assert by_type["next_boundary"]["points"] == 10
+
+    assert by_type["next_wicket"]["status"] == "scored"
+    assert by_type["next_wicket"]["actual_outcome"] == "Yes (≤ 2 overs)"
+    assert by_type["next_wicket"]["points"] == 15
+
+
+def test_strategist_rejects_ungrounded_llm_numbers(platform_client):
+    from app.db.session import session_scope
+    from app.models import Match
+    from app.services.ai.strategist import generate_match_strategy
+
+    class FakeHallucinatingLLM:
+        is_configured = True
+        provider_label = "fake-llm"
+        model = "fake"
+
+        async def generate_json(self, *args, **kwargs):
+            return {
+                "headline": "Fake 99999 runs headline",
+                "direct_answer": "Score is 88888/9",
+                "tactical_suggestions": ["Target 77777 runs in next over."],
+            }
+
+    import asyncio
+
+    with session_scope() as db:
+        match = db.get(Match, "demo")
+        assert match is not None
+        report = asyncio.run(generate_match_strategy(db, match, FakeHallucinatingLLM()))
+    assert report["provider"] == "deterministic"
+    assert "99999" not in report["headline"]
+    assert report["direct_answer"] is None
+    assert all("77777" not in s for s in report["tactical_suggestions"])
+
+
+def test_text_to_sql_blocks_aliased_predictions_wildcard():
+    from app.services.ai.text_to_sql import validate_safe_select_sql
+
+    for bad_sql in (
+        "SELECT * FROM predictions",
+        "SELECT p.* FROM predictions p",
+        "SELECT predictions.* FROM predictions",
+        "SELECT m.name, p.* FROM matches m JOIN predictions p ON p.match_id = m.id",
+    ):
+        ok, _, reason = validate_safe_select_sql(bad_sql)
+        assert not ok, f"Expected rejection for: {bad_sql}"
+        assert "Wildcard" in reason
+
+    ok_count, _, _ = validate_safe_select_sql("SELECT COUNT(*) FROM predictions")
+    assert ok_count is True
+
+
+def test_dead_ball_excluded_from_analytics_balls_faced(platform_client):
+    from app.db.session import session_scope
+    from app.services.analytics import compute_match_analytics
+    from app.services.match_engine import commit_delivery
+    from app.services.scoring import DeliveryInput
+
+    with session_scope() as db:
+        before = compute_match_analytics(db, "demo")
+        before_balls = sum(b["balls"] for b in before["innings"][0]["batters"])
+        commit_delivery(
+            db,
+            "demo",
+            DeliveryInput(
+                is_dead_ball=True,
+                striker="R. Sharma",
+                non_striker="V. Kohli",
+                bowler="M. Starc",
+            ),
+        )
+        after = compute_match_analytics(db, "demo")
+        after_balls = sum(b["balls"] for b in after["innings"][0]["batters"])
+        assert after_balls == before_balls

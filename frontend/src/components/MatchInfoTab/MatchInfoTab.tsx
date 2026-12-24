@@ -13,10 +13,13 @@ export function MatchInfoTab({ match, scorecard }: MatchInfoTabProps) {
     return <div className={styles.empty}>Loading match details…</div>;
   }
 
-  const inn1 = scorecard?.innings.find((i) => i.innings_number === 1);
-  const inn2 = scorecard?.innings.find((i) => i.innings_number === 2);
-  const m1 = inn1 ? getTeamMeta(inn1.batting_team) : null;
-  const m2 = inn2 ? getTeamMeta(inn2.batting_team) : null;
+  const inningsList = scorecard?.innings ?? [];
+  const formatLabel =
+    match.format === "TEST" || match.format === "FIRST_CLASS"
+      ? `${match.format} (Multi-day, ${match.max_days ?? 5} days)`
+      : match.format === "HUNDRED"
+        ? "The Hundred (100 balls per innings)"
+        : `${match.format ?? "T20"} (${match.overs_per_innings} overs per innings)`;
 
   return (
     <section className={styles.wrap} aria-label="Match information and comparison">
@@ -31,9 +34,7 @@ export function MatchInfoTab({ match, scorecard }: MatchInfoTabProps) {
         </div>
         <div className={styles.metaRow}>
           <span className={styles.metaKey}>Format</span>
-          <span className={styles.metaVal}>
-            {match.format ?? "T20"} ({match.overs_per_innings} overs per innings)
-          </span>
+          <span className={styles.metaVal}>{formatLabel}</span>
         </div>
         <div className={styles.metaRow}>
           <span className={styles.metaKey}>
@@ -64,64 +65,87 @@ export function MatchInfoTab({ match, scorecard }: MatchInfoTabProps) {
         )}
       </div>
 
-      {inn1 && (
+      {inningsList.length > 0 && (
         <div className={styles.compareBlock}>
           <h3 className={styles.subTitle}>Innings Comparison</h3>
           <table className={styles.table}>
             <thead>
               <tr>
                 <th>Metric</th>
-                <th className={styles.num}>
-                  {m1 ? `${m1.code} (1st)` : "1st Inn"}
-                </th>
-                <th className={styles.num}>
-                  {m2 ? `${m2.code} (2nd)` : "2nd Inn"}
-                </th>
+                {inningsList.map((inn) => {
+                  const meta = getTeamMeta(inn.batting_team);
+                  const ord =
+                    inn.innings_number === 1
+                      ? "1st"
+                      : inn.innings_number === 2
+                        ? "2nd"
+                        : inn.innings_number === 3
+                          ? "3rd"
+                          : `${inn.innings_number}th`;
+                  return (
+                    <th key={inn.innings_number} className={styles.num}>
+                      {meta.code} ({ord})
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td>Total</td>
-                <td className={`${styles.num} ${styles.bold}`}>
-                  {inn1.total_runs}/{inn1.wickets} ({inn1.overs})
-                </td>
-                <td className={`${styles.num} ${styles.bold}`}>
-                  {inn2 ? `${inn2.total_runs}/${inn2.wickets} (${inn2.overs})` : "—"}
-                </td>
+                {inningsList.map((inn) => (
+                  <td key={inn.innings_number} className={`${styles.num} ${styles.bold}`}>
+                    {inn.total_runs}/{inn.wickets} ({inn.overs})
+                  </td>
+                ))}
               </tr>
               <tr>
                 <td>Run Rate</td>
-                <td className={styles.num}>{inn1.run_rate.toFixed(2)}</td>
-                <td className={styles.num}>{inn2 ? inn2.run_rate.toFixed(2) : "—"}</td>
+                {inningsList.map((inn) => (
+                  <td key={inn.innings_number} className={styles.num}>
+                    {inn.run_rate.toFixed(2)}
+                  </td>
+                ))}
               </tr>
               <tr>
-                <td>Powerplay (1–6)</td>
-                <td className={styles.num}>
-                  {inn1.powerplay ? `${inn1.powerplay.runs}/${inn1.powerplay.wickets}` : "—"}
-                </td>
-                <td className={styles.num}>
-                  {inn2?.powerplay ? `${inn2.powerplay.runs}/${inn2.powerplay.wickets}` : "—"}
-                </td>
+                <td>Powerplay</td>
+                {inningsList.map((inn) => (
+                  <td key={inn.innings_number} className={styles.num}>
+                    {inn.powerplay ? `${inn.powerplay.runs}/${inn.powerplay.wickets}` : "—"}
+                  </td>
+                ))}
               </tr>
               <tr>
                 <td>Fours</td>
-                <td className={styles.num}>{inn1.fours}</td>
-                <td className={styles.num}>{inn2 ? inn2.fours : "—"}</td>
+                {inningsList.map((inn) => (
+                  <td key={inn.innings_number} className={styles.num}>
+                    {inn.fours}
+                  </td>
+                ))}
               </tr>
               <tr>
                 <td>Sixes</td>
-                <td className={styles.num}>{inn1.sixes}</td>
-                <td className={styles.num}>{inn2 ? inn2.sixes : "—"}</td>
+                {inningsList.map((inn) => (
+                  <td key={inn.innings_number} className={styles.num}>
+                    {inn.sixes}
+                  </td>
+                ))}
               </tr>
               <tr>
                 <td>Dot Balls</td>
-                <td className={styles.num}>{inn1.dot_balls ?? 0}</td>
-                <td className={styles.num}>{inn2 ? (inn2.dot_balls ?? 0) : "—"}</td>
+                {inningsList.map((inn) => (
+                  <td key={inn.innings_number} className={styles.num}>
+                    {inn.dot_balls ?? 0}
+                  </td>
+                ))}
               </tr>
               <tr>
                 <td>Extras</td>
-                <td className={styles.num}>{inn1.extras.total}</td>
-                <td className={styles.num}>{inn2 ? inn2.extras.total : "—"}</td>
+                {inningsList.map((inn) => (
+                  <td key={inn.innings_number} className={styles.num}>
+                    {inn.extras.total}
+                  </td>
+                ))}
               </tr>
             </tbody>
           </table>

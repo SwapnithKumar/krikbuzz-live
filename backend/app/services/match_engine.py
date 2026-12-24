@@ -11,7 +11,16 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import AICommentary, Ball, Innings, InningsSummary, Match, OutboxEvent, Prediction
+from app.models import (
+    AdvancedPrediction,
+    AICommentary,
+    Ball,
+    Innings,
+    InningsSummary,
+    Match,
+    OutboxEvent,
+    Prediction,
+)
 from app.services.formats import get_format_config
 from app.services.rosters import get_roster, lookup_player_id
 from app.services.scoring import (
@@ -262,7 +271,7 @@ def derive_crease_state(db: Session, match: Match, innings: Innings) -> tuple[st
         running_runs = b.batter_runs + (getattr(b, "overthrows", 0) or 0)
         if b.extra_type in {"bye", "leg_bye"}:
             running_runs += b.extras
-        elif b.extra_type in {"wide", "no_ball"} and b.extras > 1:
+        elif b.extra_type == "wide" and b.extras > 1:
             running_runs += b.extras - 1
         if running_runs % 2 == 1:
             striker, non_striker = non_striker, striker
@@ -335,6 +344,152 @@ def settle_over_predictions(
                 "points": pts,
             }
         )
+    return settled
+
+
+def _score_range_bucket(total_runs: int, match_format: str) -> str:
+    is_t20_like = match_format in {"T20", "T20_FRANCHISE", "WOMENS_T20", "YOUTH_T20"}
+    if is_t20_like:
+        if total_runs < 150:
+            return "Under 150"
+        if total_runs < 180:
+            return "150–179"
+        if total_runs < 210:
+            return "180–209"
+        return "210+"
+    if total_runs < 220:
+        return "Under 220"
+    if total_runs < 280:
+        return "220–279"
+    if total_runs < 340:
+        return "280–339"
+    return "340+"
+
+
+def settle_market_predictions(
+    db: Session,
+    *,
+    match: Match,
+    cycle: int,
+    innings: Innings,
+    ball_seq: int,
+    batter_runs: int,
+    wicket: bool,
+    balls_per_over: int,
+    innings_completed: bool,
+    match_completed: bool,
+) -> list[dict[str, Any]]:
+    """Atomically settle pending AdvancedPrediction market rows inside the caller's tx."""
+    pending = db.scalars(
+        select(AdvancedPrediction).where(
+            AdvancedPrediction.match_id == match.id,
+            AdvancedPrediction.cycle == cycle,
+            AdvancedPrediction.status == "pending",
+        )
+    ).all()
+    if not pending:
+        return []
+
+    top_scorers: set[str] | None = None
+    settled: list[dict[str, Any]] = []
+
+    for pred in pending:
+        actual: str | None = None
+        max_points = 0
+
+        if pred.market_type == "next_boundary":
+            max_points = 10
+            if ball_seq > pred.locked_at_seq and batter_runs in (4, 6):
+                actual = "FOUR (4)" if batter_runs == 4 else "SIX (6)"
+            elif match_completed or (innings_completed and pred.innings == innings.innings_number):
+                actual = "No boundary"
+
+        elif pred.market_type == "next_wicket":
+            max_points = 15
+            window_balls = 2 * balls_per_over
+            legal_since = int(
+                db.scalar(
+                    select(func.count(Ball.id)).where(
+                        Ball.match_id == match.id,
+                        Ball.cycle == cycle,
+                        Ball.innings_number == pred.innings,
+                        Ball.seq > pred.locked_at_seq,
+                        Ball.seq <= ball_seq,
+                        Ball.is_legal.is_(True),
+                    )
+                )
+                or 0
+            )
+            if (
+                wicket
+                and ball_seq > pred.locked_at_seq
+                and innings.innings_number == pred.innings
+                and legal_since <= window_balls
+            ):
+                actual = "Yes (≤ 2 overs)"
+            elif (
+                legal_since >= window_balls
+                or match_completed
+                or (innings_completed and pred.innings == innings.innings_number)
+            ):
+                actual = "No (> 2 overs)"
+
+        elif pred.market_type == "score_range":
+            max_points = 25
+            if (innings_completed and pred.innings == innings.innings_number) or match_completed:
+                actual = _score_range_bucket(innings.total_runs, match.format)
+
+        elif pred.market_type == "match_winner":
+            max_points = 20
+            if match_completed:
+                actual = match.winner_team if match.winner_team else "Tie / Draw"
+
+        elif pred.market_type == "top_scorer":
+            max_points = 30
+            if match_completed:
+                if top_scorers is None:
+                    bat_rows = db.execute(
+                        select(
+                            Ball.striker,
+                            func.coalesce(func.sum(Ball.batter_runs), 0).label("runs"),
+                        )
+                        .where(Ball.match_id == match.id, Ball.cycle == cycle)
+                        .group_by(Ball.striker)
+                    ).all()
+                    if bat_rows:
+                        max_r = max(int(r.runs or 0) for r in bat_rows)
+                        top_scorers = {r.striker for r in bat_rows if int(r.runs or 0) == max_r}
+                    else:
+                        top_scorers = set()
+                actual = ", ".join(sorted(top_scorers)) if top_scorers else "None"
+                pred.actual_outcome = actual
+                pred.points = max_points if pred.selection in top_scorers else 0
+                pred.status = "scored"
+                settled.append(
+                    {
+                        "prediction_id": pred.id,
+                        "market_type": pred.market_type,
+                        "actual_outcome": actual,
+                        "points": pred.points,
+                    }
+                )
+                continue
+
+        if actual is None:
+            continue
+
+        pred.actual_outcome = actual
+        pred.points = max_points if pred.selection == actual else 0
+        pred.status = "scored"
+        settled.append(
+            {
+                "prediction_id": pred.id,
+                "market_type": pred.market_type,
+                "actual_outcome": actual,
+                "points": pred.points,
+            }
+        )
+
     return settled
 
 
@@ -492,34 +647,47 @@ def commit_delivery(
     completed_innings_id: str | None = None
     completed_innings_batting: str | None = None
     rolled_over = False
+    active_cycle = match.current_cycle
+    match_completed_now = False
+
+    next_target_for_new_innings: int | None = None
+    next_batting_team = innings.bowling_team
+    next_bowling_team = innings.batting_team
 
     if scored.innings_completed:
         innings.status = "completed"
         completed_innings_id = innings.id
         completed_innings_batting = innings.batting_team
 
-        if auto_rollover:
-            if match.current_innings == 1:
-                match.current_innings = 2
-                next_innings = Innings(
-                    match_id=match.id,
-                    cycle=match.current_cycle,
-                    innings_number=2,
-                    batting_team=innings.bowling_team,
-                    bowling_team=innings.batting_team,
-                    total_runs=0,
-                    wickets=0,
-                    legal_balls=0,
-                    target=innings.total_runs + 1,
-                    status="in_progress",
-                )
-                db.add(next_innings)
-                db.flush()
+        if cfg.is_multi_day:
+            if match.current_innings in {1, 2}:
+                next_target_for_new_innings = None
+            elif match.current_innings == 3:
+                cycle_innings = db.scalars(
+                    select(Innings).where(
+                        Innings.match_id == match.id,
+                        Innings.cycle == active_cycle,
+                    )
+                ).all()
+                team_totals: dict[str, int] = {}
+                for inn in cycle_innings:
+                    team_totals[inn.batting_team] = (
+                        team_totals.get(inn.batting_team, 0) + inn.total_runs
+                    )
+                bat_total = team_totals.get(innings.batting_team, 0)
+                bowl_total = team_totals.get(innings.bowling_team, 0)
+                if bat_total < bowl_total:
+                    match_completed_now = True
+                    margin = bowl_total - bat_total
+                    match.winner_team = innings.bowling_team
+                    match.result_type = "innings_and_runs"
+                    match.result_text = (
+                        f"{innings.bowling_team} won by an innings and {margin} run(s)"
+                    )
+                else:
+                    next_target_for_new_innings = (bat_total - bowl_total) + 1
             else:
-                # Compute Player of the Match & result before rolling over to the next cycle
-                pom_id, pom_name = compute_player_of_match(db, match.id, match.current_cycle)
-                match.player_of_match_id = pom_id
-                match.player_of_match_name = pom_name
+                match_completed_now = True
                 if innings.target is not None:
                     if innings.total_runs >= innings.target:
                         wkt_left = cfg.max_wickets - innings.wickets
@@ -535,26 +703,101 @@ def commit_delivery(
                         match.winner_team = innings.bowling_team
                         match.result_type = "runs"
                         match.result_text = f"{innings.bowling_team} won by {margin} run(s)"
+        elif match.current_innings == 1:
+            next_target_for_new_innings = innings.total_runs + 1
+        elif match.current_innings >= 2:
+            match_completed_now = True
+            if innings.target is not None:
+                if innings.total_runs >= innings.target:
+                    wkt_left = cfg.max_wickets - innings.wickets
+                    match.winner_team = innings.batting_team
+                    match.result_type = "wickets"
+                    match.result_text = f"{innings.batting_team} won by {wkt_left} wicket(s)"
+                elif innings.total_runs == innings.target - 1:
+                    match.winner_team = None
+                    match.result_type = "tie"
+                    match.result_text = "Match tied"
+                else:
+                    margin = (innings.target - 1) - innings.total_runs
+                    match.winner_team = innings.bowling_team
+                    match.result_type = "runs"
+                    match.result_text = f"{innings.bowling_team} won by {margin} run(s)"
 
-                # Start a fresh cycle forever respecting toss order while NEVER resetting seq!
-                match.current_cycle += 1
-                match.current_innings = 1
-                rolled_over = True
-                bat_first, bowl_first = first_innings_teams(match)
-                next_innings = Innings(
-                    match_id=match.id,
-                    cycle=match.current_cycle,
-                    innings_number=1,
-                    batting_team=bat_first,
-                    bowling_team=bowl_first,
-                    total_runs=0,
-                    wickets=0,
-                    legal_balls=0,
-                    target=None,
-                    status="in_progress",
-                )
-                db.add(next_innings)
-                db.flush()
+        if match_completed_now:
+            pom_id, pom_name = compute_player_of_match(db, match.id, active_cycle)
+            match.player_of_match_id = pom_id
+            match.player_of_match_name = pom_name
+
+    settle_market_predictions(
+        db,
+        match=match,
+        cycle=active_cycle,
+        innings=innings,
+        ball_seq=ball.seq,
+        batter_runs=scored.batter_runs,
+        wicket=scored.wicket,
+        balls_per_over=cfg.balls_per_over,
+        innings_completed=scored.innings_completed,
+        match_completed=match_completed_now,
+    )
+
+    if scored.innings_completed:
+        if not match_completed_now and (auto_rollover or cfg.is_multi_day):
+            match.current_innings += 1
+            next_innings = Innings(
+                match_id=match.id,
+                cycle=match.current_cycle,
+                innings_number=match.current_innings,
+                batting_team=next_batting_team,
+                bowling_team=next_bowling_team,
+                total_runs=0,
+                wickets=0,
+                legal_balls=0,
+                target=next_target_for_new_innings,
+                status="in_progress",
+            )
+            db.add(next_innings)
+            db.flush()
+
+            status_outbox = OutboxEvent(
+                aggregate_id=match.id,
+                event_type="match_status",
+                payload={
+                    "type": "match_status",
+                    "match_id": match.id,
+                    "cycle": match.current_cycle,
+                    "innings": match.current_innings,
+                    "batting_team": next_innings.batting_team,
+                    "bowling_team": next_innings.bowling_team,
+                    "target": next_innings.target,
+                    "rolled_over": False,
+                    "timestamp": now.isoformat(),
+                },
+                created_at=now,
+            )
+            db.add(status_outbox)
+            db.flush()
+            outbox_ids.append(status_outbox.id)
+        elif match_completed_now and auto_rollover:
+            # Start a fresh cycle forever respecting toss order while NEVER resetting seq!
+            match.current_cycle += 1
+            match.current_innings = 1
+            rolled_over = True
+            bat_first, bowl_first = first_innings_teams(match)
+            next_innings = Innings(
+                match_id=match.id,
+                cycle=match.current_cycle,
+                innings_number=1,
+                batting_team=bat_first,
+                bowling_team=bowl_first,
+                total_runs=0,
+                wickets=0,
+                legal_balls=0,
+                target=None,
+                status="in_progress",
+            )
+            db.add(next_innings)
+            db.flush()
 
             status_outbox = OutboxEvent(
                 aggregate_id=match.id,
@@ -575,27 +818,8 @@ def commit_delivery(
             db.add(status_outbox)
             db.flush()
             outbox_ids.append(status_outbox.id)
-        else:
-            if match.current_innings == 2:
-                pom_id, pom_name = compute_player_of_match(db, match.id, match.current_cycle)
-                match.player_of_match_id = pom_id
-                match.player_of_match_name = pom_name
-                if innings.target is not None:
-                    if innings.total_runs >= innings.target:
-                        wkt_left = cfg.max_wickets - innings.wickets
-                        match.winner_team = innings.batting_team
-                        match.result_type = "wickets"
-                        match.result_text = f"{innings.batting_team} won by {wkt_left} wicket(s)"
-                    elif innings.total_runs == innings.target - 1:
-                        match.winner_team = None
-                        match.result_type = "tie"
-                        match.result_text = "Match tied"
-                    else:
-                        margin = (innings.target - 1) - innings.total_runs
-                        match.winner_team = innings.bowling_team
-                        match.result_type = "runs"
-                        match.result_text = f"{innings.bowling_team} won by {margin} run(s)"
-                match.status = "completed"
+        elif match_completed_now:
+            match.status = "completed"
 
     db.commit()
 
@@ -742,9 +966,7 @@ def serialize_match(db: Session, match: Match) -> dict[str, Any]:
         elif len(cycle_innings) >= 2:
             lead_deficit_text = "Scores level"
 
-    balls_remaining = (
-        max(0, max_balls - innings.legal_balls) if max_balls is not None else None
-    )
+    balls_remaining = max(0, max_balls - innings.legal_balls) if max_balls is not None else None
     updated_at = match.updated_at
     if updated_at.tzinfo is None:
         updated_at = updated_at.replace(tzinfo=UTC)
@@ -809,7 +1031,11 @@ def serialize_match(db: Session, match: Match) -> dict[str, Any]:
 
 
 def get_balls_since(
-    db: Session, match_id: str, since: int, limit: int | None = 2000
+    db: Session,
+    match_id: str,
+    since: int,
+    limit: int | None = 2000,
+    cycle: int | None = None,
 ) -> list[dict[str, Any]]:
     match = db.get(Match, match_id)
     if match is None:
@@ -819,8 +1045,10 @@ def get_balls_since(
         select(Ball, AICommentary.commentary, AICommentary.provider)
         .outerjoin(AICommentary, AICommentary.ball_id == Ball.id)
         .where(Ball.match_id == match_id, Ball.seq > since)
-        .order_by(Ball.seq.asc())
     )
+    if cycle is not None:
+        stmt = stmt.where(Ball.cycle == cycle)
+    stmt = stmt.order_by(Ball.seq.asc())
     if limit is not None:
         stmt = stmt.limit(limit)
     rows = db.execute(stmt).all()
@@ -845,7 +1073,7 @@ def get_recent_balls(db: Session, match_id: str, limit: int = 20) -> list[dict[s
     rows = db.execute(
         select(Ball, AICommentary.commentary, AICommentary.provider)
         .outerjoin(AICommentary, AICommentary.ball_id == Ball.id)
-        .where(Ball.match_id == match_id)
+        .where(Ball.match_id == match_id, Ball.cycle == match.current_cycle)
         .order_by(Ball.seq.desc())
         .limit(limit)
     ).all()
