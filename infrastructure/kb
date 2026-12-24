@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+exec docker compose -p krikbuzz --env-file /etc/krikbuzz/prod.env -f compose.yaml -f compose.gcp.yaml "$@"
