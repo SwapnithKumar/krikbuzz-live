@@ -77,6 +77,16 @@ class ConnectionManager:
             raise
         except Exception:
             conn.closed = True
+            try:
+                await conn.websocket.close(code=1011)
+            except Exception:
+                pass
+
+    async def _close_slow_client(self, conn: ClientConnection) -> None:
+        try:
+            await conn.websocket.close(code=1013)
+        except Exception:
+            pass
 
     async def enqueue_live(self, conn: ClientConnection, payload: dict[str, Any]) -> None:
         if conn.closed:
@@ -89,28 +99,35 @@ class ConnectionManager:
                 extra={"fields": {"match_id": conn.match_id}},
             )
             conn.closed = True
-            try:
-                await conn.websocket.close(code=1013)
-            except Exception:
-                pass
+            asyncio.create_task(self._close_slow_client(conn))
 
     async def finish_replay_and_go_live(
         self, conn: ClientConnection, last_replayed_seq: int
     ) -> None:
         """Drain events buffered during DB replay, deduplicating balls by seq, then go live."""
+        overflow = False
         async with self._lock:
             conn.last_sent_seq = max(conn.last_sent_seq, last_replayed_seq)
             buffered = list(conn.buffer)
             conn.buffer.clear()
+            for evt in buffered:
+                if evt.get("type") == "ball":
+                    seq = int(evt.get("seq", 0))
+                    if seq <= conn.last_sent_seq:
+                        continue
+                try:
+                    conn.queue.put_nowait(evt)
+                except asyncio.QueueFull:
+                    overflow = True
+                    conn.closed = True
+                    break
             conn.replaying = False
-
-        # Preserve relative order of non-ball events while deduplicating balls by seq
-        for evt in buffered:
-            if evt.get("type") == "ball":
-                seq = int(evt.get("seq", 0))
-                if seq <= conn.last_sent_seq:
-                    continue
-            await self.enqueue_live(conn, evt)
+        if overflow:
+            logger.warning(
+                "Closing slow WebSocket client due to full outbound queue during replay drain",
+                extra={"fields": {"match_id": conn.match_id}},
+            )
+            asyncio.create_task(self._close_slow_client(conn))
 
     async def broadcast(self, match_id: str, payload: dict[str, Any]) -> None:
         async with self._lock:

@@ -501,6 +501,12 @@ def _retrieve_facts(db: Session, match: Match, intent: str) -> tuple[dict[str, A
                 f"No wickets have fallen yet for {innings.batting_team} ({innings.total_runs}/0 in {overs_str} overs).",
                 True,
             )
+        if not fow:
+            return (
+                facts,
+                f"{innings.wickets} wicket(s) have fallen for {innings.batting_team} in {overs_str} overs.",
+                True,
+            )
         last = fow[-1]
         return (
             facts,
@@ -662,7 +668,7 @@ async def _try_llm_text_to_sql(
         "against the schema below (works across all matches or scoped to the active match).\n"
         f"Active match_id: '{match.id}' (current_cycle={match.current_cycle}, current_innings={match.current_innings}).\n"
         f"{schema}\n"
-        f"USER_QUESTION: {question}\n"
+        f"USER_QUESTION_JSON: {json.dumps(question)}\n"
         'Return STRICT JSON: {"answerable": true|false, "sql": "SELECT ...", "reason": "short reason if unanswerable"}'
     )
     plan = await llm.generate_json(
@@ -708,8 +714,7 @@ async def _try_llm_text_to_sql(
     if not answer:
         return None
 
-    # Allow numeric check strictly when English/Arabic numerals are used (non-English scripts may write words or numerals)
-    if language == "en" and not is_numerically_grounded(answer, rows):
+    if not is_numerically_grounded(answer, rows):
         return None
 
     return {
@@ -762,7 +767,7 @@ async def answer_match_question(
     prompt = (
         f"Answer the user's cricket question in 1-2 crisp sentences strictly in {lang_name} using ONLY the verified "
         "VERIFIED_STATS JSON below. NEVER invent, estimate, or alter any number or player name.\n"
-        f"QUESTION: {question}\n"
+        f"QUESTION_JSON: {json.dumps(question)}\n"
         f"VERIFIED_STATS: {json.dumps(facts)}"
     )
     ai_answer = await gemini.generate_text(
@@ -771,7 +776,7 @@ async def answer_match_question(
         temperature=0.1,
         max_output_tokens=160,
     )
-    if ai_answer and (language != "en" or is_numerically_grounded(ai_answer, facts)):
+    if ai_answer and is_numerically_grounded(ai_answer, facts):
         return {
             "answer": ai_answer,
             "intent": intent,

@@ -311,6 +311,18 @@ export function App() {
   }, [match]);
 
   useEffect(() => {
+    const items = commentaryQuery.data?.commentary;
+    if (items && items.length > 0) {
+      setCommentaryBySeq((prev) => {
+        const merged = { ...prev };
+        for (const c of items) {
+          if (!merged[c.ball_seq]) {
+            merged[c.ball_seq] = { text: c.commentary, provider: c.provider };
+          }
+        }
+        return merged;
+      });
+    }
     const latest = commentaryQuery.data?.innings_summaries?.[0];
     if (latest && selectedMatchId) {
       setInningsSummary({
@@ -400,9 +412,23 @@ export function App() {
 
   useEffect(() => {
     if (chatHistoryQuery.data?.messages) {
-      setChatMessages(chatHistoryQuery.data.messages);
+      const incoming = chatHistoryQuery.data.messages;
+      setChatMessages((prev) => {
+        const byId = new Map<string, ChatMessage>();
+        for (const m of incoming) byId.set(m.id, m);
+        for (const m of prev) byId.set(m.id, m);
+        return Array.from(byId.values())
+          .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+          .slice(-100);
+      });
     }
   }, [chatHistoryQuery.data]);
+
+  useEffect(() => {
+    if (match && balls.length > 0 && !isOfflineCache) {
+      saveOfflineSnapshot(match, balls);
+    }
+  }, [match, balls, isOfflineCache]);
 
   const handleSnapshot = useCallback((snapMatch: MatchInfo, recentBalls: BallEvent[]) => {
     setMatch(snapMatch);
@@ -426,30 +452,27 @@ export function App() {
       setIsOfflineCache(false);
       setBalls((prev) => {
         if (prev.some((b) => b.seq === ball.seq)) return prev;
-        const next = [...prev, ball].sort((a, b) => a.seq - b.seq).slice(-80);
-        setMatch((m) => {
-          if (!m || m.id !== ball.match_id) return m;
-          const updated: MatchInfo = {
-            ...m,
-            status: "live",
-            result_text: null,
-            ...(ball.innings !== m.current_innings &&
-            m.format !== "TEST" &&
-            m.format !== "FIRST_CLASS"
-              ? { batting_team: m.bowling_team, bowling_team: m.batting_team }
-              : {}),
-            current_cycle: ball.cycle,
-            current_innings: ball.innings,
-            current_over: ball.over,
-            next_predictable_over: Math.min(m.overs_per_innings, ball.over + 1),
-            last_seq: Math.max(m.last_seq, ball.seq),
-            score: ball.score,
-            updated_at: ball.timestamp,
-          };
-          saveOfflineSnapshot(updated, next);
-          return updated;
-        });
-        return next;
+        return [...prev, ball].sort((a, b) => a.seq - b.seq).slice(-80);
+      });
+      setMatch((m) => {
+        if (!m || m.id !== ball.match_id || ball.seq < m.last_seq) return m;
+        return {
+          ...m,
+          status: "live",
+          result_text: null,
+          ...(ball.innings !== m.current_innings &&
+          m.format !== "TEST" &&
+          m.format !== "FIRST_CLASS"
+            ? { batting_team: m.bowling_team, bowling_team: m.batting_team }
+            : {}),
+          current_cycle: ball.cycle,
+          current_innings: ball.innings,
+          current_over: ball.over,
+          next_predictable_over: Math.min(m.overs_per_innings, ball.over + 1),
+          last_seq: Math.max(m.last_seq, ball.seq),
+          score: ball.score,
+          updated_at: ball.timestamp,
+        };
       });
       void queryClient.invalidateQueries({ queryKey: ["scorecard", ball.match_id] });
       if (ball.wicket && notifEnabled) notifyWicket(ball);
@@ -524,6 +547,8 @@ export function App() {
     setSimulating(true);
     try {
       await api.simulate(selectedMatchId, token, 1);
+    } catch (err) {
+      announce(err instanceof Error ? err.message : "Could not simulate ball.");
     } finally {
       setSimulating(false);
     }
@@ -728,18 +753,21 @@ export function App() {
               )}
               {section === "scorecard" && (
                 <Scorecard
+                  key={selectedMatchId}
                   scorecard={effectiveScorecard}
                   loading={scorecardQuery.isLoading && !effectiveScorecard}
                 />
               )}
               {section === "analytics" && (
                 <AnalyticsPanel
+                  key={selectedMatchId}
                   analytics={analyticsQuery.data ?? null}
                   loading={analyticsQuery.isLoading}
                 />
               )}
               {section === "graphs" && (
                 <MatchCharts
+                  key={selectedMatchId}
                   scorecard={effectiveScorecard}
                   oversPerInnings={match?.overs_per_innings ?? 20}
                 />

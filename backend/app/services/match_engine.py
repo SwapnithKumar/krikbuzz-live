@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import AICommentary, Ball, Innings, InningsSummary, Match, OutboxEvent, Prediction
@@ -186,10 +187,11 @@ def compute_projected_score(
     legal_balls: int,
     overs_per_innings: int,
     balls_per_over: int = 6,
+    max_wickets: int = 10,
 ) -> int | None:
     if legal_balls < balls_per_over:
         return None
-    wickets_in_hand = max(0, 10 - wickets)
+    wickets_in_hand = max(0, max_wickets - wickets)
     crr = total_runs / (legal_balls / balls_per_over)
     rem_overs = max(0.0, (overs_per_innings * balls_per_over - legal_balls) / balls_per_over)
     accel = 0.85 + 0.025 * wickets_in_hand
@@ -220,8 +222,19 @@ def get_active_innings(db: Session, match: Match) -> Innings:
             target=None,
             status="in_progress",
         )
-        db.add(innings)
-        db.flush()
+        try:
+            with db.begin_nested():
+                db.add(innings)
+                db.flush()
+        except IntegrityError:
+            innings = db.scalar(
+                select(Innings).where(
+                    Innings.match_id == match.id,
+                    Innings.cycle == match.current_cycle,
+                    Innings.innings_number == match.current_innings,
+                )
+            )
+            assert innings is not None
     return innings
 
 
@@ -249,7 +262,7 @@ def derive_crease_state(db: Session, match: Match, innings: Innings) -> tuple[st
         running_runs = b.batter_runs + (getattr(b, "overthrows", 0) or 0)
         if b.extra_type in {"bye", "leg_bye"}:
             running_runs += b.extras
-        elif b.extra_type == "wide" and b.extras > 1:
+        elif b.extra_type in {"wide", "no_ball"} and b.extras > 1:
             running_runs += b.extras - 1
         if running_runs % 2 == 1:
             striker, non_striker = non_striker, striker
@@ -509,12 +522,18 @@ def commit_delivery(
                 match.player_of_match_name = pom_name
                 if innings.target is not None:
                     if innings.total_runs >= innings.target:
-                        wkt_left = 10 - innings.wickets
+                        wkt_left = cfg.max_wickets - innings.wickets
+                        match.winner_team = innings.batting_team
+                        match.result_type = "wickets"
                         match.result_text = f"{innings.batting_team} won by {wkt_left} wicket(s)"
                     elif innings.total_runs == innings.target - 1:
+                        match.winner_team = None
+                        match.result_type = "tie"
                         match.result_text = "Match tied"
                     else:
                         margin = (innings.target - 1) - innings.total_runs
+                        match.winner_team = innings.bowling_team
+                        match.result_type = "runs"
                         match.result_text = f"{innings.bowling_team} won by {margin} run(s)"
 
                 # Start a fresh cycle forever respecting toss order while NEVER resetting seq!
@@ -558,6 +577,24 @@ def commit_delivery(
             outbox_ids.append(status_outbox.id)
         else:
             if match.current_innings == 2:
+                pom_id, pom_name = compute_player_of_match(db, match.id, match.current_cycle)
+                match.player_of_match_id = pom_id
+                match.player_of_match_name = pom_name
+                if innings.target is not None:
+                    if innings.total_runs >= innings.target:
+                        wkt_left = cfg.max_wickets - innings.wickets
+                        match.winner_team = innings.batting_team
+                        match.result_type = "wickets"
+                        match.result_text = f"{innings.batting_team} won by {wkt_left} wicket(s)"
+                    elif innings.total_runs == innings.target - 1:
+                        match.winner_team = None
+                        match.result_type = "tie"
+                        match.result_text = "Match tied"
+                    else:
+                        margin = (innings.target - 1) - innings.total_runs
+                        match.winner_team = innings.bowling_team
+                        match.result_type = "runs"
+                        match.result_text = f"{innings.bowling_team} won by {margin} run(s)"
                 match.status = "completed"
 
     db.commit()

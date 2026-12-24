@@ -1,4 +1,5 @@
 import logging
+import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
@@ -18,6 +19,7 @@ class Base(DeclarativeBase):
 
 _engine = None
 _session_factory: sessionmaker[Session] | None = None
+_db_init_lock = threading.Lock()
 
 
 def build_engine(database_url: str):
@@ -46,20 +48,30 @@ def build_engine(database_url: str):
 def init_db(database_url: str | None = None) -> None:
     global _engine, _session_factory
     url = database_url or get_settings().database_url
-    _engine = build_engine(url)
-    _session_factory = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
+    with _db_init_lock:
+        if _engine is not None:
+            _engine.dispose()
+        _engine = build_engine(url)
+        _session_factory = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)
 
 
 def get_engine():
     if _engine is None:
-        init_db()
+        with _db_init_lock:
+            if _engine is None:
+                init_db_url = get_settings().database_url
+                global _session_factory
+                globals()["_engine"] = build_engine(init_db_url)
+                _session_factory = sessionmaker(
+                    bind=globals()["_engine"], autoflush=False, expire_on_commit=False
+                )
     assert _engine is not None
     return _engine
 
 
 def get_session_factory() -> sessionmaker[Session]:
     if _session_factory is None:
-        init_db()
+        get_engine()
     assert _session_factory is not None
     return _session_factory
 
@@ -208,6 +220,7 @@ def _sync_existing_schema() -> None:
                         )
                 finally:
                     conn.execute(text("PRAGMA legacy_alter_table=OFF"))
+                    conn.execute(text("PRAGMA foreign_keys=ON"))
                     conn.execute(text("PRAGMA foreign_keys=ON"))
     elif dialect == "postgresql":
         with engine.begin() as conn:

@@ -23,6 +23,12 @@ class GeminiClient:
         self.api_key = (api_key if api_key is not None else settings.gemini_api_key).strip()
         self.model = (model if model is not None else settings.gemini_model).strip()
         self.default_timeout = settings.gemini_timeout_seconds
+        self._client: httpx.AsyncClient | None = None
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient()
+        return self._client
 
     @property
     def is_configured(self) -> bool:
@@ -59,12 +65,13 @@ class GeminiClient:
             body["generationConfig"]["responseMimeType"] = "application/json"
 
         try:
-            async with httpx.AsyncClient(timeout=timeout or self.default_timeout) as client:
-                response = await client.post(
-                    url,
-                    params={"key": self.api_key},
-                    json=body,
-                )
+            client = self._get_client()
+            response = await client.post(
+                url,
+                params={"key": self.api_key},
+                json=body,
+                timeout=timeout or self.default_timeout,
+            )
             if response.status_code != 200:
                 logger.warning(
                     "Gemini API returned non-200 status",

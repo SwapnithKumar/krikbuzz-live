@@ -95,48 +95,54 @@ class AIWorker:
             "timestamp": now.isoformat(),
         }
 
-        with session_scope() as db:
-            existing = db.scalar(select(AICommentary).where(AICommentary.ball_id == ball_id))
-            if existing is not None:
-                return
-            db.add(
-                AICommentary(
-                    match_id=match_id,
-                    ball_id=ball_id,
-                    ball_seq=ball_seq,
-                    commentary=text,
-                    provider=provider,
-                    status="generated",
-                    created_at=now,
+        def _persist_commentary() -> None:
+            with session_scope() as db:
+                existing = db.scalar(select(AICommentary).where(AICommentary.ball_id == ball_id))
+                if existing is not None:
+                    return
+                db.add(
+                    AICommentary(
+                        match_id=match_id,
+                        ball_id=ball_id,
+                        ball_seq=ball_seq,
+                        commentary=text,
+                        provider=provider,
+                        status="generated",
+                        created_at=now,
+                    )
                 )
-            )
-            db.add(
-                OutboxEvent(
-                    aggregate_id=match_id,
-                    event_type="commentary",
-                    payload=payload,
-                    created_at=now,
+                db.add(
+                    OutboxEvent(
+                        aggregate_id=match_id,
+                        event_type="commentary",
+                        payload=payload,
+                        created_at=now,
+                    )
                 )
-            )
+
+        await asyncio.to_thread(_persist_commentary)
         self.outbox.trigger()
 
     async def _handle_innings_summary(self, match_id: str, cycle: int, innings_number: int) -> None:
-        with session_scope() as db:
-            existing = db.scalar(
-                select(InningsSummary).where(
-                    InningsSummary.match_id == match_id,
-                    InningsSummary.cycle == cycle,
-                    InningsSummary.innings_number == innings_number,
+        def _load_innings_card() -> dict[str, Any] | None:
+            with session_scope() as db:
+                existing = db.scalar(
+                    select(InningsSummary).where(
+                        InningsSummary.match_id == match_id,
+                        InningsSummary.cycle == cycle,
+                        InningsSummary.innings_number == innings_number,
+                    )
                 )
-            )
-            if existing is not None:
-                return
-            card = compute_scorecard(db, match_id, cycle=cycle)
-            inn_card = next(
-                (i for i in card["innings"] if i["innings_number"] == innings_number), None
-            )
-            if inn_card is None:
-                return
+                if existing is not None:
+                    return None
+                card = compute_scorecard(db, match_id, cycle=cycle)
+                return next(
+                    (i for i in card["innings"] if i["innings_number"] == innings_number), None
+                )
+
+        inn_card = await asyncio.to_thread(_load_innings_card)
+        if inn_card is None:
+            return
 
         headline, highlights, provider = await generate_innings_summary(inn_card, self.gemini)
         batting_sorted = sorted(
@@ -174,44 +180,47 @@ class AIWorker:
             "provider": provider,
             "timestamp": now.isoformat(),
         }
-        with session_scope() as db:
-            existing = db.scalar(
-                select(InningsSummary).where(
-                    InningsSummary.match_id == match_id,
-                    InningsSummary.cycle == cycle,
-                    InningsSummary.innings_number == innings_number,
+        def _persist_summary() -> None:
+            with session_scope() as db:
+                existing = db.scalar(
+                    select(InningsSummary).where(
+                        InningsSummary.match_id == match_id,
+                        InningsSummary.cycle == cycle,
+                        InningsSummary.innings_number == innings_number,
+                    )
                 )
-            )
-            if existing is not None:
-                return
-            db.add(
-                InningsSummary(
-                    match_id=match_id,
-                    cycle=cycle,
-                    innings_number=innings_number,
-                    batting_team=inn_card["batting_team"],
-                    headline=headline,
-                    highlights=highlights,
-                    top_scorer_name=top_bat["name"] if top_bat else None,
-                    top_scorer_runs=top_bat["runs"] if top_bat else None,
-                    top_scorer_balls=top_bat["balls"] if top_bat else None,
-                    top_bowler_name=top_bowl["name"] if top_bowl else None,
-                    top_bowler_wickets=top_bowl["wickets"] if top_bowl else None,
-                    top_bowler_runs=top_bowl["runs_conceded"] if top_bowl else None,
-                    player_of_innings_name=poi_name,
-                    hero_image_url=hero_image_url,
-                    provider=provider,
-                    created_at=now,
+                if existing is not None:
+                    return
+                db.add(
+                    InningsSummary(
+                        match_id=match_id,
+                        cycle=cycle,
+                        innings_number=innings_number,
+                        batting_team=inn_card["batting_team"],
+                        headline=headline,
+                        highlights=highlights,
+                        top_scorer_name=top_bat["name"] if top_bat else None,
+                        top_scorer_runs=top_bat["runs"] if top_bat else None,
+                        top_scorer_balls=top_bat["balls"] if top_bat else None,
+                        top_bowler_name=top_bowl["name"] if top_bowl else None,
+                        top_bowler_wickets=top_bowl["wickets"] if top_bowl else None,
+                        top_bowler_runs=top_bowl["runs_conceded"] if top_bowl else None,
+                        player_of_innings_name=poi_name,
+                        hero_image_url=hero_image_url,
+                        provider=provider,
+                        created_at=now,
+                    )
                 )
-            )
-            db.add(
-                OutboxEvent(
-                    aggregate_id=match_id,
-                    event_type="innings_summary",
-                    payload=payload,
-                    created_at=now,
+                db.add(
+                    OutboxEvent(
+                        aggregate_id=match_id,
+                        event_type="innings_summary",
+                        payload=payload,
+                        created_at=now,
+                    )
                 )
-            )
+
+        await asyncio.to_thread(_persist_summary)
         self.outbox.trigger()
 
     async def _run(self) -> None:

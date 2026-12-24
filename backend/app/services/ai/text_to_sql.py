@@ -150,14 +150,27 @@ def validate_safe_select_sql(sql: str) -> tuple[bool, str, str]:
     # Check FROM clause including comma-joins (e.g., `FROM matches m, balls b`)
     for seg_match in _FROM_SEGMENT_RE.finditer(without_strings):
         segment = seg_match.group(1)
-        if "(" in segment:
-            continue
         # Strip trailing JOIN portion inside the same FROM chunk
         head = re.split(r"\b(?:INNER|LEFT|RIGHT|FULL|CROSS|NATURAL)?\s*JOIN\b", segment, flags=re.IGNORECASE)[0]
-        for part in head.split(","):
+        # Remove parenthesized subquery expressions while still validating any comma-joined tables
+        depth = 0
+        cleaned_chars: list[str] = []
+        for ch in head:
+            if ch == "(":
+                depth += 1
+            elif ch == ")" and depth > 0:
+                depth -= 1
+            elif depth == 0:
+                cleaned_chars.append(ch)
+        cleaned_head = "".join(cleaned_chars)
+        for part in cleaned_head.split(","):
             token = part.strip().split(None, 1)
             if token:
-                referenced.add(_normalize_ident(token[0]))
+                ident = _normalize_ident(token[0])
+                # Skip alias keywords left over after removing a parenthesized subquery
+                if ident in {"as", "lateral", "only"}:
+                    continue
+                referenced.add(ident)
 
     for tbl in referenced:
         if not tbl or tbl in cte_names:

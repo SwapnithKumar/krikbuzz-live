@@ -23,15 +23,24 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
+  if (url.origin !== self.location.origin || !url.protocol.startsWith("http")) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/ws")) return;
 
   event.respondWith(
     fetch(request)
       .then((resp) => {
-        const copy = resp.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        if (resp.ok) {
+          const copy = resp.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
         return resp;
       })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match("/index.html"))),
+      .catch(() =>
+        caches.match(request).then((cached) => {
+          if (cached) return cached;
+          if (request.mode === "navigate") return caches.match("/index.html");
+          return Response.error();
+        }),
+      ),
   );
 });
