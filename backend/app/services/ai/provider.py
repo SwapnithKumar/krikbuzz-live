@@ -124,9 +124,13 @@ class OllamaClient(JsonGeneration):
             messages.append({"role": "system", "content": system_instruction})
         messages.append({"role": "user", "content": prompt})
         body: dict[str, Any] = {
-            "model": self.model, "messages": messages, "stream": False, "think": False,
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
             "options": {"temperature": temperature, "num_predict": max_output_tokens},
         }
+        if "qwen3" in self.model.lower():
+            body["think"] = False
         if json_mode:
             body["format"] = "json"
         try:

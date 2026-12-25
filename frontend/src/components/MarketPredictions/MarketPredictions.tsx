@@ -6,6 +6,7 @@ import styles from "./MarketPredictions.module.css";
 
 export interface MarketPredictionsProps {
   matchId: string;
+  currentInnings?: number;
   markets: PredictionMarket[];
   myPicks: MarketPredictionRecord[];
   disclaimer?: string;
@@ -16,6 +17,7 @@ export interface MarketPredictionsProps {
 
 export function MarketPredictions({
   matchId,
+  currentInnings,
   markets,
   myPicks,
   disclaimer,
@@ -36,7 +38,11 @@ export function MarketPredictions({
     setSubmitting({ market: marketType, option: selection });
     setError(null);
     try {
-      await api.submitMarketPrediction(matchId, { market_type: marketType, selection }, token);
+      await api.submitMarketPrediction(
+        matchId,
+        { market_type: marketType, selection, innings: currentInnings },
+        token,
+      );
       onSubmitted();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not save prediction.");

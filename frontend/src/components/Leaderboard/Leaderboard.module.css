@@ -81,6 +81,7 @@
   background: var(--accent-brand-soft);
 }
 
+.table .num,
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;

@@ -306,3 +306,43 @@ def test_dead_ball_excluded_from_analytics_balls_faced(platform_client):
         after = compute_match_analytics(db, "demo")
         after_balls = sum(b["balls"] for b in after["innings"][0]["batters"])
         assert after_balls == before_balls
+
+
+def test_market_prediction_defaults_innings_to_current_innings(platform_client):
+    from app.db.session import session_scope
+    from app.models import Match
+
+    signup = platform_client.post(
+        "/api/auth/signup",
+        json={
+            "name": "Innings Tester",
+            "email": "innings_tester@example.com",
+            "password": "Password123!",
+        },
+    )
+    assert signup.status_code == 201
+    headers = {"Authorization": f"Bearer {signup.json()['token']}"}
+
+    with session_scope() as db:
+        match = db.get(Match, "demo")
+        assert match is not None
+        match.current_innings = 2
+        db.commit()
+
+    # Omitting innings uses match.current_innings (2) instead of failing with 409
+    ok_res = platform_client.post(
+        "/api/matches/demo/predictions/markets",
+        headers=headers,
+        json={"market_type": "match_winner", "selection": "India XI"},
+    )
+    assert ok_res.status_code == 201
+    assert ok_res.json()["innings"] == 2
+
+    # Explicitly submitting a completed innings still returns 409
+    old_res = platform_client.post(
+        "/api/matches/demo/predictions/markets",
+        headers=headers,
+        json={"market_type": "next_boundary", "selection": "FOUR (4)", "innings": 1},
+    )
+    assert old_res.status_code == 409
+

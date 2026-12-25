@@ -80,4 +80,41 @@ describe("Prediction", () => {
     );
     expect(screen.getByRole("status")).toHaveTextContent(/predicted 11\+/);
   });
+
+  it("locks over predictions when target over has already started (e.g. final over)", () => {
+    render(
+      <Prediction
+        match={{
+          ...match,
+          current_over: 20,
+          next_predictable_over: 20,
+          score: { ...match.score, overs: "19.1", legal_balls: 115 },
+        }}
+        token="jwt"
+        myPredictions={[]}
+        totalPoints={0}
+        exactHits={0}
+        onRequireAuth={vi.fn()}
+        onSubmitted={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(/Over 20 has already started/);
+    expect(screen.queryByRole("button", { name: /Submit/i })).not.toBeInTheDocument();
+  });
+
+  it("locks over predictions when match has completed", () => {
+    render(
+      <Prediction
+        match={{ ...match, status: "completed" }}
+        token="jwt"
+        myPredictions={[]}
+        totalPoints={0}
+        exactHits={0}
+        onRequireAuth={vi.fn()}
+        onSubmitted={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(/match has ended/i);
+    expect(screen.queryByRole("button", { name: /Submit/i })).not.toBeInTheDocument();
+  });
 });

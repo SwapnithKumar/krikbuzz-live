@@ -48,6 +48,7 @@ describe("MarketPredictions", () => {
     render(
       <MarketPredictions
         matchId="demo"
+        currentInnings={2}
         markets={MARKETS}
         myPicks={[]}
         token="jwt"
@@ -57,6 +58,11 @@ describe("MarketPredictions", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "India XI" }));
+    expect(spy).toHaveBeenCalledWith(
+      "demo",
+      { market_type: "match_winner", selection: "India XI", innings: 2 },
+      "jwt",
+    );
     expect(screen.getByRole("button", { name: /Saving India XI/i })).toBeDisabled();
 
     await act(async () => {

@@ -26,7 +26,7 @@ class MarketPredictionRequest(BaseModel):
         pattern="^(match_winner|next_wicket|next_boundary|score_range|top_scorer)$"
     )
     selection: str = Field(min_length=1, max_length=120)
-    innings: int = Field(default=1, ge=1, le=6)
+    innings: int | None = Field(default=None, ge=1, le=6)
 
 
 def _build_prediction_markets(match: Match) -> list[dict]:
@@ -104,6 +104,7 @@ def get_my_market_predictions(
         .where(
             AdvancedPrediction.user_id == current_user.id,
             AdvancedPrediction.match_id == match_id,
+            AdvancedPrediction.cycle == match.current_cycle,
         )
         .order_by(AdvancedPrediction.created_at.desc())
         .limit(30)
@@ -141,10 +142,11 @@ def submit_market_prediction(
             status_code=status.HTTP_409_CONFLICT,
             detail="Predictions are locked for completed matches.",
         )
-    if payload.innings < match.current_innings:
+    innings = payload.innings if payload.innings is not None else match.current_innings
+    if innings < match.current_innings:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Innings {payload.innings} is already completed.",
+            detail=f"Innings {innings} is already completed.",
         )
     selection = payload.selection.strip()
     if not selection:
@@ -173,7 +175,7 @@ def submit_market_prediction(
         user_id=current_user.id,
         match_id=match_id,
         cycle=match.current_cycle,
-        innings=payload.innings,
+        innings=innings,
         market_type=payload.market_type,
         selection=selection,
         status="pending",

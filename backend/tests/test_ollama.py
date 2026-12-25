@@ -12,11 +12,23 @@ def test_local_json(monkeypatch):
                               json={"message": {"content": '{"runs":4}'}})
     post = AsyncMock(return_value=response)
     monkeypatch.setattr(httpx.AsyncClient, "post", post)
-    client = build_llm_client(Settings(ai_provider="ollama", ollama_model="llama3.2:1b"))
+    client = build_llm_client(Settings(ai_provider="ollama", ollama_model="gemma3:1b"))
     assert asyncio.run(client.generate_json("score")) == {"runs": 4}
     post.assert_awaited_once()
     body = post.await_args.kwargs["json"]
-    assert body["format"] == "json" and body["model"] == "llama3.2:1b"
+    assert body["format"] == "json" and body["model"] == "gemma3:1b"
+    assert "think" not in body
+
+
+def test_qwen3_disables_thinking(monkeypatch):
+    response = httpx.Response(200, request=httpx.Request("POST", "http://ollama/api/chat"),
+                              json={"message": {"content": "Shot!"}})
+    post = AsyncMock(return_value=response)
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    client = build_llm_client(Settings(ai_provider="ollama", ollama_model="qwen3:1.7b"))
+    assert asyncio.run(client.generate_text("ball")) == "Shot!"
+    body = post.await_args.kwargs["json"]
+    assert body["model"] == "qwen3:1.7b" and body["think"] is False
 
 
 def test_cloud_requires_opt_in(monkeypatch):

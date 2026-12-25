@@ -248,14 +248,14 @@ export function App() {
   });
 
   const marketsQuery = useQuery({
-    queryKey: ["markets", selectedMatchId],
+    queryKey: ["markets", selectedMatchId, match?.current_cycle],
     queryFn: () => api.getPredictionMarkets(selectedMatchId!),
     enabled: Boolean(selectedMatchId && visibleTab("predict")),
     staleTime: 30000,
   });
 
   const myMarketsQuery = useQuery({
-    queryKey: ["my-markets", selectedMatchId, token],
+    queryKey: ["my-markets", selectedMatchId, match?.current_cycle, token],
     queryFn: () => api.getMyMarketPredictions(selectedMatchId!, token!),
     enabled: Boolean(token && selectedMatchId && visibleTab("predict")),
   });
@@ -821,6 +821,15 @@ export function App() {
                     myPredictions={myPredsQuery.data?.predictions ?? []}
                     totalPoints={myPredsQuery.data?.total_points ?? 0}
                     exactHits={myPredsQuery.data?.exact_hits ?? 0}
+                    currentOverStarted={Boolean(
+                      match &&
+                        balls.some(
+                          (b) =>
+                            b.cycle === match.current_cycle &&
+                            b.innings === match.current_innings &&
+                            b.over === match.next_predictable_over,
+                        ),
+                    )}
                     onRequireAuth={() => setAuthOpen(true)}
                     onSubmitted={() => {
                       void queryClient.invalidateQueries({
@@ -854,6 +863,7 @@ export function App() {
                   )}
                   <MarketPredictions
                     matchId={selectedMatchId}
+                    currentInnings={match?.current_innings}
                     markets={marketsQuery.data?.markets ?? []}
                     myPicks={myMarketsQuery.data?.predictions ?? []}
                     disclaimer={marketsQuery.data?.disclaimer}

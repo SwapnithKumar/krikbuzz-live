@@ -76,7 +76,7 @@ class OutboxPublisher:
     async def flush_pending(self, batch_size: int = 100) -> int:
         async with self._flush_lock:
             if self.infra.is_redis_connected:
-                has_lease = await self.infra.acquire_or_renew_lease(
+                has_lease = await self.infra.try_acquire_lease(
                     "lease:outbox:publisher", ttl_seconds=5
                 )
                 if not has_lease:

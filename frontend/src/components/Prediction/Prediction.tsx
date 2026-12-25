@@ -10,6 +10,7 @@ export interface PredictionProps {
   myPredictions: PredictionRecord[];
   totalPoints: number;
   exactHits: number;
+  currentOverStarted?: boolean;
   onRequireAuth: () => void;
   onSubmitted: () => void;
 }
@@ -26,6 +27,7 @@ export function Prediction({
   myPredictions,
   totalPoints,
   exactHits,
+  currentOverStarted = false,
   onRequireAuth,
   onSubmitted,
 }: PredictionProps) {
@@ -35,6 +37,17 @@ export function Prediction({
 
   const targetOver = match?.next_predictable_over ?? 1;
   const targetInnings = match?.current_innings ?? 1;
+  const ballsPerOver = match?.format === "HUNDRED" ? 5 : 6;
+  const matchEnded =
+    match?.status === "completed" ||
+    match?.status === "abandoned" ||
+    match?.status === "no_result";
+  const overAlreadyStarted =
+    Boolean(match) &&
+    (currentOverStarted ||
+      targetOver < (match?.current_over ?? 1) ||
+      (match?.score.legal_balls ?? 0) > (targetOver - 1) * ballsPerOver);
+  const isTargetLocked = matchEnded || overAlreadyStarted;
 
   const existingForTarget = myPredictions.find(
     (p) =>
@@ -99,6 +112,15 @@ export function Prediction({
           <span>
             You predicted <strong>{existingForTarget.bucket}</strong> for Innings {targetInnings},
             Over {targetOver}. {existingForTarget.status === "scored" ? `Awarded ${existingForTarget.points} pts!` : "Waiting for over to finish."}
+          </span>
+        </div>
+      ) : isTargetLocked ? (
+        <div className={styles.lockedBanner} role="status">
+          <Lock size={16} aria-hidden="true" />
+          <span>
+            {matchEnded
+              ? "This match has ended; over predictions are closed."
+              : `Over ${targetOver} has already started; predictions are locked for this innings.`}
           </span>
         </div>
       ) : (

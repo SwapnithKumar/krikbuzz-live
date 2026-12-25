@@ -117,20 +117,19 @@ async def generate_ball_commentary(
             "overs": ball_event["score"]["overs"],
         }
         prompt = (
-            "Write ONE crisp, natural broadcast-style cricket commentary line (max 18 words) for this ball. "
-            "Do NOT start with 'In over X.Y' or mention 'no extras' or 'no wickets'. "
-            "Use ONLY the provided JSON facts — do NOT invent speeds, stadium details, or history.\n"
-            f"DELIVERY_FACTS: {facts}"
+            "Write ONE crisp broadcast cricket commentary line (max 15 words) using ONLY these facts. "
+            "Output ONLY the line itself — no intro, no quotes, no 'In over X.Y', no 'no extras/wickets'.\n"
+            f"FACTS: {facts}"
         )
         text = await gemini.generate_text(
             prompt,
-            system_instruction="You are a concise, factual live cricket commentator.",
-            temperature=0.5,
-            max_output_tokens=60,
+            system_instruction="Output only one short, factual cricket commentary sentence.",
+            temperature=0.4,
+            max_output_tokens=35,
             timeout=6.0,
         )
         if text:
-            one_line = " ".join(text.splitlines()).strip()
+            one_line = " ".join(text.splitlines()).strip().strip("\"'“”")
             if len(one_line) > 220:
                 one_line = one_line[:217].rstrip() + "..."
             return one_line, gemini.provider_label

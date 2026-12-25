@@ -9,7 +9,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set JWT secret}
       CORS_ORIGINS: https://${DOMAIN:?set hostname}
       SIMULATOR_BALL_INTERVAL_SECONDS: "3"
-      AI_BALL_COMMENTARY_ENABLED: "false"
+      AI_BALL_COMMENTARY_ENABLED: "true"
     ports: !reset []
     depends_on:
       model-init:

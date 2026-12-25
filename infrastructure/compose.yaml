@@ -17,7 +17,7 @@ services:
         condition: service_healthy
     environment:
       OLLAMA_HOST: http://ollama:11434
-      MODEL: ${OLLAMA_MODEL:-qwen3:1.7b}
+      MODEL: ${OLLAMA_MODEL:-gemma3:1b}
       PROVIDER: ${AI_PROVIDER:-ollama}
     entrypoint: ["/bin/sh", "-ec"]
     command:
@@ -70,7 +70,7 @@ services:
       SIMULATOR_ENABLED: "true"
       AI_PROVIDER: ${AI_PROVIDER:-ollama}
       OLLAMA_URL: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:1.7b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:1b}
       OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-30}
       AI_BACKGROUND_ENABLED: ${AI_BACKGROUND_ENABLED:-true}
       GEMINI_FALLBACK: ${GEMINI_FALLBACK:-false}
@@ -110,7 +110,7 @@ services:
       SIMULATOR_ENABLED: "false"
       AI_PROVIDER: ${AI_PROVIDER:-ollama}
       OLLAMA_URL: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:1.7b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:1b}
       OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-30}
       AI_BACKGROUND_ENABLED: ${AI_BACKGROUND_ENABLED:-true}
       GEMINI_FALLBACK: ${GEMINI_FALLBACK:-false}

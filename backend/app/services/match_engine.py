@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -67,6 +67,42 @@ def _event_tag_and_image(
     if batter_runs == 4:
         return "four", "/moments/four.svg"
     return "normal", None
+
+
+def _prune_old_rollover_cycles(
+    db: Session, match_id: str, keep_from_cycle: int, now: datetime
+) -> None:
+    """Keep only the current and immediately preceding cycle for auto-rolling demo matches."""
+    if keep_from_cycle <= 1:
+        return
+    old_ball_ids = select(Ball.id).where(Ball.match_id == match_id, Ball.cycle < keep_from_cycle)
+    db.execute(delete(AICommentary).where(AICommentary.ball_id.in_(old_ball_ids)))
+    db.execute(delete(Ball).where(Ball.match_id == match_id, Ball.cycle < keep_from_cycle))
+    db.execute(delete(Innings).where(Innings.match_id == match_id, Innings.cycle < keep_from_cycle))
+    db.execute(
+        delete(InningsSummary).where(
+            InningsSummary.match_id == match_id, InningsSummary.cycle < keep_from_cycle
+        )
+    )
+    db.execute(
+        delete(Prediction).where(
+            Prediction.match_id == match_id, Prediction.cycle < keep_from_cycle
+        )
+    )
+    db.execute(
+        delete(AdvancedPrediction).where(
+            AdvancedPrediction.match_id == match_id,
+            AdvancedPrediction.cycle < keep_from_cycle,
+        )
+    )
+    outbox_cutoff = now - timedelta(hours=1)
+    db.execute(
+        delete(OutboxEvent).where(
+            OutboxEvent.aggregate_id == match_id,
+            OutboxEvent.published_at.is_not(None),
+            OutboxEvent.published_at < outbox_cutoff,
+        )
+    )
 
 
 def compute_player_of_match(
@@ -783,6 +819,7 @@ def commit_delivery(
             match.current_cycle += 1
             match.current_innings = 1
             rolled_over = True
+            _prune_old_rollover_cycles(db, match.id, match.current_cycle - 1, now)
             bat_first, bowl_first = first_innings_teams(match)
             next_innings = Innings(
                 match_id=match.id,

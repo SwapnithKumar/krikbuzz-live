@@ -36,10 +36,10 @@ class Settings(BaseSettings):
     match_overs_per_innings: int = 20
 
     ollama_url: str = "http://localhost:11434"
-    ollama_model: str = "qwen3:1.7b"
+    ollama_model: str = "gemma3:1b"
     ollama_timeout_seconds: float = 30.0
     ai_background_enabled: bool = True
-    ai_ball_commentary_enabled: bool = False
+    ai_ball_commentary_enabled: bool = True
     gemini_fallback: bool = False
     ai_provider: Literal["ollama", "auto", "groq", "gemini", "none"] = "ollama"
     ai_timeout_seconds: float = 4.0
