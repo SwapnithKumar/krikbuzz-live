@@ -76,8 +76,21 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
+## AI Usage Log
+
+- **Runtime AI Providers (`backend/app/services/ai/provider.py`):**
+  - **Local primary:** Ollama (`gemma3:1b` default, `qwen3:1.7b` / `llama3.2:1b` configurable via `OLLAMA_MODEL`) for 100% free local inference.
+  - **Cloud options:** Groq (`openai/gpt-oss-20b`) and Google Gemini (`gemini-2.5-flash`) via `AI_PROVIDER=groq|gemini|auto`, or optional `GEMINI_FALLBACK=true`.
+- **AI Feature Usage & Guardrails:**
+  - **Per-ball commentary (`commentary.py`, `ai_worker.py`):** Async bounded queue (`max_output_tokens=35`) that never blocks scoring or WebSocket fan-out; falls back to `deterministic_ball_commentary` if the queue backs up (`qsize > 2`) or times out.
+  - **Ask the Match (`ask_match.py`, `text_to_sql.py`):** Uses deterministic intent queries for standard cricket stats, read-only SQL allowlist validation (`validate_safe_select_sql`) for custom questions, out-of-scope refusal (`_EXTERNAL_UNSUPPORTED_KEYWORDS`), and post-generation `is_numerically_grounded()` verification.
+  - **Chat moderation (`moderation.py`):** Two-stage filter — instant regex check across English/Hindi/Telugu/Tamil/Kannada slang followed by LLM JSON verdict (HTTP `422` on abuse).
+  - **Innings summaries & Strategist (`commentary.py`, `strategist.py`):** Grounded JSON generation with deterministic fallbacks.
+- **Development Assistance:** AI coding assistants were used during implementation for scaffolding, test generation, debugging, and documentation review; all endpoints, scoring math, and DB/security guardrails were verified with `pytest` and `vitest`.
+
 ## Documentation
 
+- [Architecture Overview & Trade-offs](ARCHITECTURE.md)
 - [Complete Architecture & Data Model Blueprint](docs/architecture_and_data_model.md)
 - [Database Schema & Hot-Window Pattern](docs/database.md)
 - [Architecture & Walkthrough Answers](docs/architecture.md)
