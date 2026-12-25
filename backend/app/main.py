@@ -18,7 +18,7 @@ from app.realtime.infra import RealtimeInfra
 from app.realtime.manager import ConnectionManager
 from app.realtime.websocket import router as ws_router
 from app.schemas.contracts import HealthResponse
-from app.services.ai.provider import NoOpLLMClient, build_llm_client
+from app.services.ai.provider import LLMClient, NoOpLLMClient, build_llm_client
 from app.workers.ai_worker import AIWorker
 from app.workers.outbox import OutboxPublisher
 from app.workers.simulator import MatchSimulator
