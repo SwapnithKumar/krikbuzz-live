@@ -126,7 +126,7 @@ async def generate_ball_commentary(
             system_instruction="Output only one short, factual cricket commentary sentence.",
             temperature=0.4,
             max_output_tokens=35,
-            timeout=6.0,
+            timeout=12.0,
         )
         if text:
             one_line = " ".join(text.splitlines()).strip().strip("\"'“”")

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, BellOff, Check, ChevronDown, CloudRain, Share2, Star, Zap } from "lucide-react";
+import { Bell, BellOff, Check, ChevronDown, CloudRain, Share2, Star, Trophy, Zap } from "lucide-react";
 import { usePreferences } from "../../features/prefs/PreferencesContext";
 import { DataSourceBadge, StatusBadge, TeamBadge } from "../shared";
 import { getBallOutcome } from "../../utils/cricket";
@@ -135,7 +135,10 @@ export function Scoreboard({
     const value = match.status === "upcoming" ? undefined : batting ? score : previous;
     return (
       <div className={styles.side}>
-        <strong>{team}</strong>
+        <div className={styles.sideTitle}>
+          <TeamBadge teamName={team} iconOnly />
+          <strong>{team}</strong>
+        </div>
         {value ? (
           <div>
             <b>
@@ -183,7 +186,11 @@ export function Scoreboard({
             </span>
           )}
           <span className={styles.venueLine}>
-            {match.series_name ? `${match.series_name} · ` : ""}
+            {match.series_name ? (
+              <>
+                <Trophy size={12} aria-hidden="true" /> {match.series_name} ·{" "}
+              </>
+            ) : null}
             {match.venue ?? match.name}
           </span>
           {wsStatus === "reconnecting" && <span className={styles.wsAlert}>{t.reconnecting}…</span>}

@@ -18,11 +18,12 @@ services:
     environment:
       OLLAMA_HOST: http://ollama:11434
       MODEL: ${OLLAMA_MODEL:-gemma3:1b}
-      PROVIDER: ${AI_PROVIDER:-ollama}
+      PROVIDER: ${AI_PROVIDER:-auto}
+      BG_PROVIDER: ${AI_BACKGROUND_PROVIDER:-ollama}
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        if [ "$$PROVIDER" = ollama ]; then
+        if [ "$$PROVIDER" = ollama ] || [ "$$BG_PROVIDER" = ollama ]; then
           ollama show "$$MODEL" >/dev/null 2>&1 || ollama pull "$$MODEL"
         fi
 
@@ -68,7 +69,8 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-krikbuzz}:${POSTGRES_PASSWORD:-krikbuzz}@postgres:5432/${POSTGRES_DB:-krikbuzz}
       REDIS_URL: redis://valkey:6379/0
       SIMULATOR_ENABLED: "true"
-      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      AI_PROVIDER: ${AI_PROVIDER:-auto}
+      AI_BACKGROUND_PROVIDER: ${AI_BACKGROUND_PROVIDER:-ollama}
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:1b}
       OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-30}
@@ -108,7 +110,8 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-krikbuzz}:${POSTGRES_PASSWORD:-krikbuzz}@postgres:5432/${POSTGRES_DB:-krikbuzz}
       REDIS_URL: redis://valkey:6379/0
       SIMULATOR_ENABLED: "false"
-      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      AI_PROVIDER: ${AI_PROVIDER:-auto}
+      AI_BACKGROUND_PROVIDER: ${AI_BACKGROUND_PROVIDER:-ollama}
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:1b}
       OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-30}

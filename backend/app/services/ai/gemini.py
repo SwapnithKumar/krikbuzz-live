@@ -18,11 +18,17 @@ class GeminiClient:
 
     BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
-    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str | None = None,
+        fallback: Any | None = None,
+    ) -> None:
         settings = get_settings()
         self.api_key = (api_key if api_key is not None else settings.gemini_api_key).strip()
         self.model = (model if model is not None else settings.gemini_model).strip()
         self.default_timeout = settings.gemini_timeout_seconds
+        self.fallback = fallback
         self._client: httpx.AsyncClient | None = None
 
     def _get_client(self) -> httpx.AsyncClient:
@@ -49,6 +55,15 @@ class GeminiClient:
         json_mode: bool = False,
     ) -> str | None:
         if not self.is_configured:
+            if self.fallback is not None:
+                return await self.fallback.generate_text(
+                    prompt,
+                    system_instruction=system_instruction,
+                    temperature=temperature,
+                    max_output_tokens=max_output_tokens,
+                    timeout=timeout,
+                    json_mode=json_mode,
+                )
             return None
 
         url = f"{self.BASE_URL}/{self.model}:generateContent"
@@ -77,24 +92,31 @@ class GeminiClient:
                     "Gemini API returned non-200 status",
                     extra={"fields": {"status_code": response.status_code, "model": self.model}},
                 )
-                return None
-
-            data = response.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
-                return None
-            parts = candidates[0].get("content", {}).get("parts") or []
-            text = "".join(str(p.get("text", "")) for p in parts).strip()
-            return text or None
+            else:
+                data = response.json()
+                candidates = data.get("candidates") or []
+                if candidates:
+                    parts = candidates[0].get("content", {}).get("parts") or []
+                    text = "".join(str(p.get("text", "")) for p in parts).strip()
+                    if text:
+                        return text
         except httpx.TimeoutException:
             logger.warning("Gemini API request timed out", extra={"fields": {"model": self.model}})
-            return None
         except Exception as exc:
             logger.warning(
-                "Gemini API call failed; falling back deterministically",
+                "Gemini API call failed; falling back",
                 extra={"fields": {"error": type(exc).__name__}},
             )
-            return None
+        if self.fallback is not None:
+            return await self.fallback.generate_text(
+                prompt,
+                system_instruction=system_instruction,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                timeout=timeout,
+                json_mode=json_mode,
+            )
+        return None
 
     async def generate_json(
         self,
@@ -127,3 +149,5 @@ class GeminiClient:
     async def aclose(self) -> None:
         if self._client is not None and not self._client.is_closed:
             await self._client.aclose()
+        if self.fallback is not None:
+            await self.fallback.aclose()

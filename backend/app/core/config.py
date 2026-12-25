@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     admin_password: str = "AdminStrongPassword123!"
 
     simulator_enabled: bool = True
-    simulator_ball_interval_seconds: float = 3.0
+    simulator_ball_interval_seconds: float = 2.0
     demo_match_id: str = "demo"
     match_overs_per_innings: int = 20
 
@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     ollama_model: str = "gemma3:1b"
     ollama_timeout_seconds: float = 30.0
     ai_background_enabled: bool = True
+    ai_background_provider: Literal["", "ollama", "auto", "groq", "gemini", "none"] = ""
     ai_ball_commentary_enabled: bool = True
     gemini_fallback: bool = False
     ai_provider: Literal["ollama", "auto", "groq", "gemini", "none"] = "ollama"

@@ -41,8 +41,14 @@ def create_app(override_settings: Settings | None = None) -> FastAPI:
         infra = RealtimeInfra(settings.redis_url)
         ws_manager = ConnectionManager()
         llm = build_llm_client(settings)
+        if not settings.ai_background_enabled:
+            bg_llm: LLMClient = NoOpLLMClient()
+        elif settings.ai_background_provider:
+            bg_llm = build_llm_client(settings, provider=settings.ai_background_provider)
+        else:
+            bg_llm = llm
         outbox = OutboxPublisher(infra)
-        ai_worker = AIWorker(llm if settings.ai_background_enabled else NoOpLLMClient(), outbox)
+        ai_worker = AIWorker(bg_llm, outbox)
         simulators: dict[str, MatchSimulator] = {}
 
         def simulator_for(match_id: str) -> MatchSimulator:
@@ -82,6 +88,9 @@ def create_app(override_settings: Settings | None = None) -> FastAPI:
                     "db_dialect": get_engine().dialect.name,
                     "redis_connected": infra.is_redis_connected,
                     "ai_provider": llm.provider_label if llm.is_configured else "deterministic",
+                    "ai_background_provider": (
+                        bg_llm.provider_label if bg_llm.is_configured else "deterministic"
+                    ),
                     "simulator_enabled": settings.simulator_enabled,
                 }
             },
@@ -94,6 +103,8 @@ def create_app(override_settings: Settings | None = None) -> FastAPI:
             await ai_worker.stop()
             await outbox.stop()
             await infra.stop()
+            if bg_llm is not llm:
+                await bg_llm.aclose()
             await llm.aclose()
             logger.info("Krikbuzz Live backend shut down cleanly")
 

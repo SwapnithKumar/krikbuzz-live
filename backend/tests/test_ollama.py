@@ -41,3 +41,63 @@ def test_cloud_requires_opt_in(monkeypatch):
         result = asyncio.run(build_llm_client(cfg).generate_text("score"))
         assert result == ("fallback" if enabled else None)
         assert cloud.await_count == int(enabled)
+
+
+def test_hybrid_background_provider_split():
+    cfg = Settings(
+        ai_provider="auto",
+        ai_background_provider="ollama",
+        ollama_model="gemma3:1b",
+        groq_api_key="gsk_test",
+    )
+    primary = build_llm_client(cfg)
+    background = build_llm_client(cfg, provider=cfg.ai_background_provider)
+    assert primary.provider_label.startswith("groq:")
+    assert background.provider_label == "ollama:gemma3:1b"
+
+
+def test_cloud_failure_falls_back_to_ollama(monkeypatch):
+    async def fake_post(self, url, **kwargs):
+        if "groq.com" in str(url):
+            return httpx.Response(429, request=httpx.Request("POST", url))
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"message": {"content": "ollama-fallback-ok"}},
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+    cfg = Settings(ai_provider="groq", groq_api_key="gsk_test", ollama_model="gemma3:1b")
+    client = build_llm_client(cfg)
+    assert asyncio.run(client.generate_text("hello")) == "ollama-fallback-ok"
+
+
+def test_three_step_groq_gemini_ollama_fallback(monkeypatch):
+    calls: list[str] = []
+
+    async def fake_post(self, url, **kwargs):
+        s = str(url)
+        calls.append(s)
+        if "groq.com" in s:
+            return httpx.Response(429, request=httpx.Request("POST", url))
+        if "generativelanguage.googleapis.com" in s:
+            return httpx.Response(503, request=httpx.Request("POST", url))
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"message": {"content": "ollama-3step-ok"}},
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+    cfg = Settings(
+        ai_provider="auto",
+        groq_api_key="gsk_test",
+        gemini_api_key="gem_test",
+        ollama_model="gemma3:1b",
+    )
+    client = build_llm_client(cfg)
+    assert asyncio.run(client.generate_text("hello")) == "ollama-3step-ok"
+    assert len(calls) == 3
+    assert "groq.com" in calls[0]
+    assert "generativelanguage.googleapis.com" in calls[1]
+    assert "/api/chat" in calls[2]

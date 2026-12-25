@@ -127,6 +127,21 @@ def seed_initial_data(db: Session, settings: Settings | None = None) -> None:
         )
         logger.info("Seeded bootstrap admin account", extra={"fields": {"email": admin_email}})
 
+    # 1b. Seed demo fan account for easy testing/login
+    demo_fan_email = "fan@krikbuzz.live"
+    existing_fan = db.scalar(select(User).where(User.email == demo_fan_email))
+    if existing_fan is None:
+        db.add(
+            User(
+                name="Demo Fan",
+                email=demo_fan_email,
+                password_hash=hash_password("FanPassword123!"),
+                role="fan",
+                avatar_url=None,
+            )
+        )
+        logger.info("Seeded demo fan account", extra={"fields": {"email": demo_fan_email}})
+
     # 2. Seed Teams
     for tm in TEAM_METADATA:
         if db.get(Team, tm["id"]) is None:

@@ -31,7 +31,11 @@ docker compose -f infrastructure/compose.yaml up --build
 
 - Frontend: `http://localhost:5173`
 - Backend API: `http://localhost:8000` (OpenAPI docs at `/docs`)
-- Bootstrap admin: `admin@krikbuzz.live` / `AdminStrongPassword123!` (configurable via `.env`)
+
+### Demo Login Credentials
+
+- **Admin login:** `admin@krikbuzz.live` / `AdminStrongPassword123!` (configurable via `.env`)
+- **Fan login:** `fan@krikbuzz.live` / `FanPassword123!` (or sign up any new fan account via `/api/auth/signup`)
 
 To run **2 backend instances** verifying G1 multi-instance Pub/Sub scaling:
 

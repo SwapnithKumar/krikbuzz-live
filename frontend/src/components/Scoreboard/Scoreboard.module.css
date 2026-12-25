@@ -506,6 +506,11 @@
 .side:last-child {
   text-align: right;
 }
+.sideTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .side strong {
   display: block;
   font-size: var(--size-body);

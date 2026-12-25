@@ -81,6 +81,7 @@ export function MatchesHome({
               <span className={styles.fmtChip}>{featuredLive.format ?? "T20"}</span>
               <DataSourceBadge source={featuredLive.data_source} compact />
               <span className={styles.heroSeries}>
+                <Trophy size={12} aria-hidden="true" />{" "}
                 {featuredLive.series_name ?? featuredLive.name}
               </span>
             </div>
