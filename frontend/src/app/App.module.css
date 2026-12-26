@@ -421,14 +421,30 @@
   }
 }
 @media (max-width: 760px) {
+  .shell[data-match="true"] {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
   .shell[data-match="true"] .main {
+    flex: initial;
+    min-height: auto;
+    overflow: visible;
     padding: 0 12px 48px;
     gap: 12px;
   }
   .matchTabs {
-    margin: 0 -12px -13px;
+    position: sticky;
+    top: 54px;
+    margin: 0 -12px 0;
     border-radius: 0;
     border-inline: 0;
+  }
+  .matchPanel,
+  .matchPanel > :not(.stack) {
+    flex: initial;
+    min-height: auto;
+    overflow-y: visible;
   }
   .matchTab {
     padding: 12px 11px;
