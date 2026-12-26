@@ -34,8 +34,8 @@ docker compose -f infrastructure/compose.yaml up --build
 
 ### Demo Login Credentials
 
-- **Admin login:** `admin@krikbuzz.live` / `AdminStrongPassword123!` (configurable via `.env`)
 - **Fan login:** `fan@krikbuzz.live` / `FanPassword123!` (or sign up any new fan account via `/api/auth/signup`)
+- **Admin:** configured privately via `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`
 
 To run **2 backend instances** verifying G1 multi-instance Pub/Sub scaling:
 
