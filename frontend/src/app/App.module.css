@@ -323,13 +323,15 @@
   gap: 14px;
   padding: 14px 18px 16px;
 }
+.shell[data-match="true"] .main > :not(.matchPanel) {
+  flex-shrink: 0;
+}
 .matchTabs {
   display: flex;
-  position: sticky;
-  top: 56px;
+  position: relative;
   z-index: 12;
   border-radius: 14px 14px 0 0;
-  margin-bottom: -15px;
+  margin-bottom: 0;
   gap: 0;
   padding-inline: 6px;
   scrollbar-width: none;
