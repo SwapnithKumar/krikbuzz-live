@@ -74,8 +74,8 @@ class AIWorker:
 
     async def _handle_commentary(self, ball_id: str, ball_event: dict[str, Any]) -> None:
         # Per-ball LLM commentary can be toggled via AI_BALL_COMMENTARY_ENABLED;
-        # when disabled or backlogged, use instant deterministic grounded commentary.
-        force_det = not get_settings().ai_ball_commentary_enabled or self._queue.qsize() > 2
+        # every ball goes to the LLM and falls back to deterministic only on failure/timeout.
+        force_det = not get_settings().ai_ball_commentary_enabled
         text, provider = await generate_ball_commentary(
             ball_event, self.gemini, force_deterministic=force_det
         )

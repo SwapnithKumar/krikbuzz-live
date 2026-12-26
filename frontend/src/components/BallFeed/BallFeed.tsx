@@ -13,33 +13,28 @@ export interface BallFeedProps {
 
 type EventFilter = "all" | "wickets" | "boundaries" | "sixes" | "fours";
 
-function formatInstantCommentary(ball: BallEvent): string {
-  const overBall = `${ball.over - 1}.${ball.ball}`;
-  const score = `${ball.score.runs}/${ball.score.wickets}`;
+function formatBallStatus(ball: BallEvent): string {
   if (ball.wicket) {
     const victim = ball.dismissed_batter ?? ball.striker;
     const how = (ball.wicket_type ?? "out").replace("_", " ");
-    return `${overBall} OUT! ${ball.bowler} removes ${victim} (${how}). ${score}.`;
+    return `${victim} (${how}) · ${ball.score.runs}/${ball.score.wickets}`;
   }
   if (ball.extra_type === "wide") {
-    return `${overBall} Wide from ${ball.bowler}, ${ball.extras} extra run${ball.extras === 1 ? "" : "s"} added. ${score}.`;
+    return `Wide (${ball.extras} extra${ball.extras === 1 ? "" : "s"}) · ${ball.score.runs}/${ball.score.wickets}`;
   }
   if (ball.extra_type === "no_ball") {
-    return `${overBall} No-ball by ${ball.bowler}! ${ball.total_runs} total run(s) added. ${score}.`;
+    return `No-ball (${ball.total_runs} runs) · ${ball.score.runs}/${ball.score.wickets}`;
   }
   if (ball.extra_type === "bye" || ball.extra_type === "leg_bye") {
-    return `${overBall} ${ball.extras} ${ball.extra_type.replace("_", "-")} taken off ${ball.bowler}. ${score}.`;
+    return `${ball.extras} ${ball.extra_type.replace("_", "-")} · ${ball.score.runs}/${ball.score.wickets}`;
   }
-  if (ball.batter_runs === 6) {
-    return `${overBall} SIX! ${ball.striker} launches ${ball.bowler} over the rope! ${score}.`;
-  }
-  if (ball.batter_runs === 4) {
-    return `${overBall} FOUR! ${ball.striker} finds the boundary off ${ball.bowler}. ${score}.`;
+  if (ball.batter_runs === 6 || ball.batter_runs === 4) {
+    return `${ball.batter_runs} runs · ${ball.score.runs}/${ball.score.wickets}`;
   }
   if (ball.batter_runs === 0) {
-    return `${overBall} Dot ball — tight line from ${ball.bowler} to ${ball.striker}. ${score}.`;
+    return `Dot ball · ${ball.score.runs}/${ball.score.wickets}`;
   }
-  return `${overBall} ${ball.batter_runs} run${ball.batter_runs === 1 ? "" : "s"} — ${ball.striker} off ${ball.bowler}. ${score}.`;
+  return `${ball.batter_runs} run${ball.batter_runs === 1 ? "" : "s"} · ${ball.score.runs}/${ball.score.wickets}`;
 }
 
 export function BallFeed({
@@ -191,7 +186,7 @@ export function BallFeed({
               commentaryBySeq[ball.seq] ??
               (ball.commentary
                 ? { text: ball.commentary, provider: ball.commentary_provider ?? "deterministic" }
-                : { text: formatInstantCommentary(ball), provider: "instant" });
+                : null);
             const isOverEnd =
               eventFilter === "all" && ball.is_legal && ball.ball === ballsPerOver;
             const overKey = `${ball.cycle}-${ball.innings}-${ball.over}`;
@@ -215,7 +210,9 @@ export function BallFeed({
                         ? styles.rowSix
                         : outcome.tone === "four"
                           ? styles.rowFour
-                          : ""
+                          : outcome.tone === "extra"
+                            ? styles.rowExtra
+                            : ""
                   }`}
                 >
                   <div className={styles.leftCol}>
@@ -249,10 +246,40 @@ export function BallFeed({
                         {outcome.tone === "four" && (
                           <span className={`${styles.momentTag} ${styles.momentFour}`}>FOUR</span>
                         )}
+                        {outcome.tone === "extra" && (
+                          <span className={`${styles.momentTag} ${styles.momentExtra}`}>
+                            {ball.extra_type?.replace("_", " ").toUpperCase()}
+                          </span>
+                        )}
                         {comm.text.replace(/^\d+\.\d+\s+/, "")}
                       </p>
                     ) : (
-                      <p className={styles.commentaryPending}>Commentary incoming…</p>
+                      <div className={styles.commentaryPending} aria-label="Generating AI commentary">
+                        <span className={styles.statusRow}>
+                          {outcome.tone === "wicket" && (
+                            <span className={`${styles.momentTag} ${styles.momentWicket}`}>
+                              WICKET
+                            </span>
+                          )}
+                          {outcome.tone === "six" && (
+                            <span className={`${styles.momentTag} ${styles.momentSix}`}>SIX</span>
+                          )}
+                          {outcome.tone === "four" && (
+                            <span className={`${styles.momentTag} ${styles.momentFour}`}>FOUR</span>
+                          )}
+                          {outcome.tone === "extra" && (
+                            <span className={`${styles.momentTag} ${styles.momentExtra}`}>
+                              {ball.extra_type?.replace("_", " ").toUpperCase()}
+                            </span>
+                          )}
+                          <span className={styles.statusFallback}>{formatBallStatus(ball)}</span>
+                        </span>
+                        <span className={styles.dotsLoader} aria-hidden="true">
+                          <span />
+                          <span />
+                          <span />
+                        </span>
+                      </div>
                     )}
                   </div>
                 </li>

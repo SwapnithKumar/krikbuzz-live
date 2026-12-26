@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     admin_password: str = "AdminStrongPassword123!"
 
     simulator_enabled: bool = True
-    simulator_ball_interval_seconds: float = 2.0
+    simulator_ball_interval_seconds: float = 3.0
     demo_match_id: str = "demo"
     match_overs_per_innings: int = 20
 

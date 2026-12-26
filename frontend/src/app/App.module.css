@@ -311,10 +311,17 @@
   color: var(--accent-brand-text);
   background: var(--accent-brand-soft);
 }
+.shell[data-match="true"] {
+  height: 100dvh;
+  overflow: hidden;
+}
 .shell[data-match="true"] .main {
   max-width: 948px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
   gap: 14px;
-  padding: 18px 18px 64px;
+  padding: 14px 18px 16px;
 }
 .matchTabs {
   display: flex;
@@ -342,6 +349,13 @@
 .stack {
   min-width: 0;
 }
+.matchPanel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
 .matchPanel > :not(.stack),
 .stack > * {
   padding: clamp(14px, 2vw, 22px);
@@ -350,6 +364,10 @@
   background: var(--bg-surface);
   box-shadow: var(--shadow-card);
   min-width: 0;
+}
+.matchPanel > :not(.stack) {
+  flex: 1;
+  min-height: 0;
 }
 .disclosure summary {
   cursor: pointer;

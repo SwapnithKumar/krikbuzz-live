@@ -67,9 +67,9 @@ describe("BallFeed", () => {
     expect(screen.getByText("India XI posted 172/6.")).toBeInTheDocument();
   });
 
-  it("renders instant grounded commentary immediately when async commentary has not arrived yet", () => {
+  it("shows ball status and three-dot loader while waiting for async commentary", () => {
     render(<BallFeed balls={[sampleBall]} commentaryBySeq={{}} inningsSummary={null} />);
-    expect(screen.queryByText(/Commentary incoming/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/FOUR! R\. Sharma finds the boundary off M\. Starc/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Generating AI commentary/i)).toBeInTheDocument();
+    expect(screen.getByText(/4 runs · 18\/0/i)).toBeInTheDocument();
   });
 });

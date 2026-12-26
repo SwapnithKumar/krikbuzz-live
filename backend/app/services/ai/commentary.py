@@ -102,37 +102,56 @@ async def generate_ball_commentary(
 ) -> tuple[str, str]:
     """Generate one line of commentary from ball data only. Never raises."""
     if gemini.is_configured and not force_deterministic:
-        facts = {
-            "over_ball": f"{int(ball_event['over']) - 1}.{ball_event['ball']}",
-            "striker": ball_event.get("striker"),
-            "bowler": ball_event.get("bowler"),
-            "batter_runs": ball_event.get("batter_runs"),
-            "extras": ball_event.get("extras"),
-            "extra_type": ball_event.get("extra_type"),
-            "total_runs": ball_event.get("total_runs"),
-            "wicket": ball_event.get("wicket"),
-            "wicket_type": ball_event.get("wicket_type"),
-            "dismissed_batter": ball_event.get("dismissed_batter"),
-            "score": f"{ball_event['score']['runs']}/{ball_event['score']['wickets']}",
-            "overs": ball_event["score"]["overs"],
-        }
+        over_ball = f"{int(ball_event['over']) - 1}.{ball_event['ball']}"
+        striker = str(ball_event.get("striker") or "Batter")
+        bowler = str(ball_event.get("bowler") or "Bowler")
+        batter_runs = int(ball_event.get("batter_runs") or 0)
+        extras = int(ball_event.get("extras") or 0)
+        extra_type = ball_event.get("extra_type")
+        total_runs = int(ball_event.get("total_runs") or 0)
+        wicket = bool(ball_event.get("wicket", False))
+        wicket_type = str(ball_event.get("wicket_type") or "out").replace("_", " ")
+        dismissed = str(ball_event.get("dismissed_batter") or striker)
+        score = f"{ball_event['score']['runs']}/{ball_event['score']['wickets']}"
+
+        if wicket:
+            outcome = f"WICKET ({dismissed} out, {wicket_type})"
+        elif extra_type == "no_ball":
+            outcome = f"No-ball ({total_runs} runs)"
+        elif extra_type:
+            outcome = f"{extra_type.replace('_', ' ').title()} ({extras} extra)"
+        elif batter_runs == 6:
+            outcome = "SIX (6 runs)"
+        elif batter_runs == 4:
+            outcome = "FOUR (4 runs)"
+        elif batter_runs == 0:
+            outcome = "Dot ball (0 runs)"
+        else:
+            outcome = f"{batter_runs} run{'s' if batter_runs != 1 else ''}"
+
         prompt = (
-            "Write ONE crisp broadcast cricket commentary line (max 15 words) using ONLY these facts. "
-            "Output ONLY the line itself — no intro, no quotes, no 'In over X.Y', no 'no extras/wickets'.\n"
-            f"FACTS: {facts}"
+            f"Over: {over_ball} | Batter: {striker} | Bowler: {bowler} | "
+            f"Outcome: {outcome} | Team score: {score}\n"
+            "Write ONE crisp broadcast cricket commentary line (max 15 words) for this ball only. "
+            "Output ONLY the line itself — no intro, no quotes, and never mention a wicket unless Outcome is WICKET."
         )
         text = await gemini.generate_text(
             prompt,
             system_instruction="Output only one short, factual cricket commentary sentence.",
-            temperature=0.4,
+            temperature=0.35,
             max_output_tokens=35,
             timeout=12.0,
         )
         if text:
             one_line = " ".join(text.splitlines()).strip().strip("\"'“”")
-            if len(one_line) > 220:
-                one_line = one_line[:217].rstrip() + "..."
-            return one_line, gemini.provider_label
+            low = one_line.lower()
+            hallucinated_wicket = not wicket and any(
+                w in low for w in ("wicket", "dismiss", "bowled", "caught", "lbw", "stumped")
+            )
+            if not hallucinated_wicket and one_line:
+                if len(one_line) > 220:
+                    one_line = one_line[:217].rstrip() + "..."
+                return one_line, gemini.provider_label
 
     return deterministic_ball_commentary(ball_event), "deterministic"
 
